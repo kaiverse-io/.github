@@ -1,0 +1,49 @@
+name: Feature / Discovery
+description: Propose a user-facing capability or assumption test tied to OUTCOMES.md
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: persona
+    attributes:
+      label: Persona Served
+      description: Which persona from OUTCOMES.md / docs/explanation/customers.md benefits?
+      placeholder: "e.g. Studio Owner, Enterprise Risk Analyst, Interactive Dev Agent"
+    validations:
+      required: true
+  - type: input
+    id: assumption
+    attributes:
+      label: Outcome / Assumption Link
+      description: Which KPI or Discovery Log ID in OUTCOMES.md does this move or test?
+      placeholder: "e.g. North Star / A2"
+    validations:
+      required: false
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Evidence Tier
+      description: Current evidence supporting the need (CONSTITUTION.md / OUTCOMES.md)
+      options:
+        - observed (direct user run, payment, or failure trace)
+        - inferred (derived from logs, support, or code review)
+        - hypothesis (untested bet)
+        - unknown
+      default: 2
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & Acceptance Criteria
+      description: Concrete deliverables and measurable pass/fail checks.
+    validations:
+      required: true
+  - type: input
+    id: kill_signal
+    attributes:
+      label: Success / Kill Signal
+      description: How we know this worked — or when to drop/prune it.
+      placeholder: "e.g. passes just verify; adopted by >=1 active workflow within 2 weeks"
+    validations:
+      required: false
