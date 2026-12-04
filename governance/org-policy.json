@@ -196,7 +196,7 @@
       "require_code_owner_review": false,
       "expect_codeowners": true,
       "push_hygiene": true,
-      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @km2411"
+      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @kaiverse-io/founders"
     },
     "qortia": {
       "visibility": "public",
@@ -269,7 +269,7 @@
       "push_hygiene": true
     },
     ".github": {
-      "visibility": "public",
+      "visibility": "private",
       "default_branch": "main",
       "tier": "governance",
       "empty": false,
@@ -279,7 +279,7 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": false
+      "push_hygiene": true
     },
     "kaiverse-website": {
       "visibility": "private",
