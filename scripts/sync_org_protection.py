@@ -489,7 +489,12 @@ def check_and_sync_repo(
                     else:
                         notes.append(f"DRIFT ruleset {rs_name} ({diff_str})")
 
-        for obs_name in policy.get("obsolete_rulesets", []):
+        remove_names = list(policy.get("obsolete_rulesets", []))
+        for managed_name in policy.get("rulesets", {}):
+            if managed_name not in desired_rulesets and managed_name not in remove_names:
+                remove_names.append(managed_name)
+
+        for obs_name in remove_names:
             obs_rs = live_by_name.get(obs_name)
             if obs_rs is not None:
                 drifted = True

@@ -269,7 +269,7 @@
       "push_hygiene": true
     },
     ".github": {
-      "visibility": "private",
+      "visibility": "public",
       "default_branch": "main",
       "tier": "governance",
       "empty": false,
@@ -279,7 +279,7 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": true
+      "push_hygiene": false
     },
     "kaiverse-website": {
       "visibility": "private",
