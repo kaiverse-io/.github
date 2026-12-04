@@ -1,0 +1,321 @@
+{
+  "schema_version": 1,
+  "org": "kaiverse-io",
+  "defaults": {
+    "repo_settings": {
+      "delete_branch_on_merge": true,
+      "allow_auto_merge": true,
+      "allow_squash_merge": true,
+      "allow_merge_commit": false,
+      "allow_rebase_merge": true
+    },
+    "actions_permissions": {
+      "default_workflow_permissions": "read",
+      "can_approve_pull_request_reviews": false
+    },
+    "security": {
+      "dependabot_alerts": true,
+      "dependabot_security_updates": true,
+      "public_secret_scanning": true,
+      "public_secret_scanning_push_protection": true,
+      "public_secret_scanning_non_provider_patterns": true,
+      "public_secret_scanning_validity_checks": true
+    }
+  },
+  "obsolete_rulesets": [
+    "protect-force-push"
+  ],
+  "rulesets": {
+    "default-branch-protection": {
+      "target": "branch",
+      "enforcement": "active",
+      "conditions": {
+        "ref_name": {
+          "include": [
+            "~DEFAULT_BRANCH"
+          ],
+          "exclude": []
+        }
+      },
+      "bypass_actors": [],
+      "rules": [
+        {
+          "type": "deletion"
+        },
+        {
+          "type": "non_fast_forward"
+        },
+        {
+          "type": "required_linear_history"
+        },
+        {
+          "type": "pull_request",
+          "parameters": {
+            "required_approving_review_count": 0,
+            "required_review_thread_resolution": true,
+            "require_extra_approval_for_unattributed_changes": true,
+            "allowed_merge_methods": [
+              "squash",
+              "rebase"
+            ],
+            "dismiss_stale_reviews_on_push": false,
+            "require_code_owner_review": false,
+            "require_last_push_approval": false
+          }
+        }
+      ],
+      "required_status_checks_template": {
+        "type": "required_status_checks",
+        "parameters": {
+          "strict_required_status_checks_policy": true,
+          "do_not_enforce_on_create": false
+        }
+      }
+    },
+    "codeowners-and-review-gate": {
+      "target": "branch",
+      "enforcement": "active",
+      "conditions": {
+        "ref_name": {
+          "include": [
+            "~DEFAULT_BRANCH"
+          ],
+          "exclude": []
+        }
+      },
+      "bypass_actors": [
+        {
+          "actor_id": 5,
+          "actor_type": "RepositoryRole",
+          "bypass_mode": "pull_request"
+        }
+      ],
+      "rules": [
+        {
+          "type": "pull_request",
+          "parameters": {
+            "required_approving_review_count": 1,
+            "require_code_owner_review": true,
+            "dismiss_stale_reviews_on_push": true,
+            "required_review_thread_resolution": true,
+            "allowed_merge_methods": [
+              "squash",
+              "rebase"
+            ],
+            "require_last_push_approval": false,
+            "require_extra_approval_for_unattributed_changes": false
+          }
+        }
+      ]
+    },
+    "push-hygiene": {
+      "target": "push",
+      "enforcement": "active",
+      "conditions": null,
+      "bypass_actors": [],
+      "rules": [
+        {
+          "type": "max_file_size",
+          "parameters": {
+            "max_file_size": 25
+          }
+        },
+        {
+          "type": "file_path_restriction",
+          "parameters": {
+            "restricted_file_paths": [
+              ".env",
+              "**/.env",
+              ".env.local",
+              "**/.env.local",
+              ".env.production",
+              "**/.env.production",
+              "*.pem",
+              "*.key",
+              "**/id_rsa",
+              "**/id_ed25519"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "repos": {
+    "chassis": {
+      "visibility": "public",
+      "default_branch": "main",
+      "tier": "core",
+      "empty": false,
+      "required_checks": [
+        "just ci + just accept",
+        "devcontainer build"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": false,
+      "expect_codeowners": false,
+      "push_hygiene": false,
+      "note": "No CODEOWNERS file in chassis yet; flip require_code_owner_review and expect_codeowners to true once added"
+    },
+    "workforce": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": true
+    },
+    "marqe": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": true
+    },
+    "kalainova": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": false,
+      "expect_codeowners": true,
+      "push_hygiene": true,
+      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @km2411"
+    },
+    "qortia": {
+      "visibility": "public",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": false
+    },
+    "agnova": {
+      "visibility": "public",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI (py3.11)",
+        "CI (py3.12)",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": false
+    },
+    "kbm-desk": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": true
+    },
+    "atlas": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI",
+        "Customer & Outcome check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": true
+    },
+    "aither": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "product",
+      "empty": false,
+      "required_checks": [
+        "CI"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": true
+    },
+    ".github": {
+      "visibility": "public",
+      "default_branch": "main",
+      "tier": "governance",
+      "empty": false,
+      "required_checks": [
+        "Governance policy check"
+      ],
+      "codeowners_gate": true,
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": false
+    },
+    "kaiverse-website": {
+      "visibility": "private",
+      "default_branch": "master",
+      "tier": "web",
+      "empty": false,
+      "required_checks": [],
+      "codeowners_gate": false,
+      "require_code_owner_review": false,
+      "expect_codeowners": false,
+      "push_hygiene": true,
+      "note": "Default branch is master; no CODEOWNERS or CI workflows yet"
+    },
+    "dhanyai": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "incubating",
+      "empty": true,
+      "required_checks": [],
+      "codeowners_gate": false,
+      "require_code_owner_review": false,
+      "expect_codeowners": false,
+      "push_hygiene": false,
+      "note": "Empty repository; skip Dependabot and rulesets until initial commit lands"
+    },
+    "demo-repository": {
+      "visibility": "private",
+      "default_branch": "main",
+      "tier": "sandbox",
+      "empty": false,
+      "required_checks": [],
+      "codeowners_gate": false,
+      "require_code_owner_review": false,
+      "expect_codeowners": false,
+      "push_hygiene": true
+    }
+  }
+}
