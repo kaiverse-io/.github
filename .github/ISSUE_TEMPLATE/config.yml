@@ -1,1 +1,5 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/kaiverse-io/.github/blob/main/SECURITY.md
+    about: Do not open public issues for security vulnerabilities. Report privately via GitHub Security Advisories.

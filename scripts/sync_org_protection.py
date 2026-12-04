@@ -12,6 +12,7 @@ import copy
 import json
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -228,6 +229,283 @@ def ruleset_diffs(desired: dict[str, Any], live: dict[str, Any]) -> list[str]:
     return diffs
 
 
+def _stringify_property_value(value: Any) -> str:
+    """Stringify custom property values consistently for GitHub's API."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _desired_org_property_payload(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Build a PUT /orgs/{org}/properties/schema/{name} payload."""
+    payload: dict[str, Any] = {
+        "value_type": str(cfg["value_type"]),
+        "required": bool(cfg.get("required", False)),
+        "values_editable_by": str(cfg.get("values_editable_by", "org_actors")),
+    }
+    if "default_value" in cfg and cfg["default_value"] is not None:
+        payload["default_value"] = _stringify_property_value(cfg["default_value"])
+    if cfg.get("description") is not None:
+        payload["description"] = str(cfg["description"])
+    if "allowed_values" in cfg and cfg["allowed_values"] is not None:
+        payload["allowed_values"] = [str(v) for v in cfg["allowed_values"]]
+    return payload
+
+
+def _org_property_diffs(desired: dict[str, Any], live: dict[str, Any]) -> list[str]:
+    """Return field-level differences between a desired and live org custom property."""
+    diffs: list[str] = []
+    for key in ("value_type", "required", "values_editable_by", "description"):
+        if key not in desired:
+            continue
+        if live.get(key) != desired[key]:
+            diffs.append(f"{key}: {live.get(key)!r}->{desired[key]!r}")
+    if "default_value" in desired:
+        live_def = (
+            _stringify_property_value(live["default_value"])
+            if live.get("default_value") is not None
+            else None
+        )
+        if live_def != desired["default_value"]:
+            diffs.append(f"default_value: {live_def!r}->{desired['default_value']!r}")
+    if "allowed_values" in desired:
+        live_vals = live.get("allowed_values")
+        if live_vals != desired["allowed_values"]:
+            diffs.append(f"allowed_values: {live_vals}->{desired['allowed_values']}")
+    return diffs
+
+
+def sync_org_custom_properties(
+    org: str,
+    policy: dict[str, Any],
+    *,
+    apply: bool,
+    dry_run: bool,
+) -> tuple[bool, list[str]]:
+    """Audit (and optionally converge) organization custom property schema."""
+    schema = policy.get("custom_properties_schema") or {}
+    if not schema:
+        return True, []
+
+    st, live_list = gh_api(f"/orgs/{org}/properties/schema")
+    if st != 200 or not isinstance(live_list, list):
+        return False, [f"ERROR GET /orgs/{org}/properties/schema HTTP {st}: {live_list}"]
+
+    live_by_name = {
+        str(item["property_name"]): item
+        for item in live_list
+        if isinstance(item, dict) and item.get("property_name")
+    }
+    drifted = False
+    failed = False
+    notes: list[str] = []
+
+    for prop_name, prop_cfg in schema.items():
+        desired = _desired_org_property_payload(prop_cfg)
+        encoded_name = urllib.parse.quote(prop_name, safe="")
+        live = live_by_name.get(prop_name)
+        if live is None:
+            drifted = True
+            if not apply:
+                notes.append(f"DRIFT missing org property {prop_name}")
+            elif dry_run:
+                notes.append(f"DRY-RUN PUT /orgs/{org}/properties/schema/{encoded_name} ({prop_name})")
+            else:
+                pst, presp = gh_api(
+                    f"/orgs/{org}/properties/schema/{encoded_name}",
+                    method="PUT",
+                    payload=desired,
+                )
+                if pst in (200, 201):
+                    notes.append(f"CREATED org property {prop_name}")
+                else:
+                    failed = True
+                    notes.append(f"ERROR PUT org property {prop_name} HTTP {pst}: {presp}")
+            continue
+
+        diffs = _org_property_diffs(desired, live)
+        if diffs:
+            drifted = True
+            diff_str = ", ".join(diffs)
+            if not apply:
+                notes.append(f"DRIFT org property {prop_name} ({diff_str})")
+            elif dry_run:
+                notes.append(
+                    f"DRY-RUN PUT /orgs/{org}/properties/schema/{encoded_name} ({prop_name}: {diff_str})"
+                )
+            else:
+                pst, presp = gh_api(
+                    f"/orgs/{org}/properties/schema/{encoded_name}",
+                    method="PUT",
+                    payload=desired,
+                )
+                if pst in (200, 201):
+                    notes.append(f"UPDATED org property {prop_name} ({diff_str})")
+                else:
+                    failed = True
+                    notes.append(f"ERROR PUT org property {prop_name} HTTP {pst}: {presp}")
+
+    ok = (not failed) if (apply and not dry_run) else (not drifted and not failed)
+    return ok, notes
+
+
+def _sync_repo_custom_properties(
+    org: str,
+    repo_name: str,
+    repo_cfg: dict[str, Any],
+    policy: dict[str, Any],
+    *,
+    apply: bool,
+    dry_run: bool,
+) -> tuple[bool, bool, list[str]]:
+    """Audit or converge per-repo custom property values against custom_properties_schema."""
+    schema = policy.get("custom_properties_schema") or {}
+    raw_props = repo_cfg.get("properties") or {}
+    desired_props = {
+        k: _stringify_property_value(v)
+        for k, v in raw_props.items()
+        if k in schema and v is not None
+    }
+    if not desired_props:
+        return False, False, []
+
+    st, live_list = gh_api(f"/repos/{org}/{repo_name}/properties/values")
+    if st != 200 or not isinstance(live_list, list):
+        return False, True, [f"ERROR GET properties/values HTTP {st}: {live_list}"]
+
+    live_map = {
+        str(item["property_name"]): (
+            _stringify_property_value(item["value"]) if item.get("value") is not None else None
+        )
+        for item in live_list
+        if isinstance(item, dict) and item.get("property_name")
+    }
+    prop_diffs = {
+        k: (live_map.get(k), dv)
+        for k, dv in desired_props.items()
+        if live_map.get(k) != dv
+    }
+    if not prop_diffs:
+        return False, False, []
+
+    summary = ", ".join(f"{k}: {lv}->{dv}" for k, (lv, dv) in prop_diffs.items())
+    if not apply:
+        return True, False, [f"DRIFT custom_properties ({summary})"]
+    if dry_run:
+        return True, False, [f"DRY-RUN PATCH /orgs/{org}/properties/values ({repo_name}: {summary})"]
+
+    payload = {
+        "repository_names": [repo_name],
+        "properties": [{"property_name": k, "value": dv} for k, (_, dv) in prop_diffs.items()],
+    }
+    pst, presp = gh_api(f"/orgs/{org}/properties/values", method="PATCH", payload=payload)
+    if pst in (200, 204):
+        return True, False, [f"FIXED custom_properties ({summary})"]
+    return True, True, [f"ERROR PATCH properties/values HTTP {pst}: {presp}"]
+
+
+def _fetch_repo_labels(org: str, repo_name: str) -> tuple[bool, list[dict[str, Any]] | str]:
+    """Fetch all labels for a repository via paginated GET /repos/{org}/{repo}/labels."""
+    labels: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        st, resp = gh_api(f"/repos/{org}/{repo_name}/labels?per_page=100&page={page}")
+        if st != 200 or not isinstance(resp, list):
+            return False, f"HTTP {st}: {resp}"
+        labels.extend(item for item in resp if isinstance(item, dict))
+        if len(resp) < 100:
+            break
+        page += 1
+    return True, labels
+
+
+def _sync_repo_labels(
+    org: str,
+    repo_name: str,
+    policy: dict[str, Any],
+    *,
+    apply: bool,
+    dry_run: bool,
+) -> tuple[bool, bool, list[str]]:
+    """Non-destructively upsert standard_labels on a non-empty repository."""
+    standard_labels = policy.get("standard_labels") or {}
+    if not standard_labels:
+        return False, False, []
+
+    ok, fetched = _fetch_repo_labels(org, repo_name)
+    if not ok or not isinstance(fetched, list):
+        return False, True, [f"ERROR GET labels {fetched}"]
+
+    live_by_lower = {
+        str(item["name"]).lower(): item
+        for item in fetched
+        if item.get("name")
+    }
+    drifted = False
+    failed = False
+    notes: list[str] = []
+
+    for label_name, cfg in standard_labels.items():
+        desired_color = str(cfg.get("color", "")).lstrip("#").lower()
+        desired_desc = str(cfg.get("description", ""))
+        live = live_by_lower.get(label_name.lower())
+
+        if live is None:
+            drifted = True
+            if not apply:
+                notes.append(f"DRIFT missing label {label_name}")
+            elif dry_run:
+                notes.append(f"DRY-RUN POST /repos/{org}/{repo_name}/labels ({label_name})")
+            else:
+                pst, presp = gh_api(
+                    f"/repos/{org}/{repo_name}/labels",
+                    method="POST",
+                    payload={"name": label_name, "color": desired_color, "description": desired_desc},
+                )
+                if pst in (200, 201):
+                    notes.append(f"CREATED label {label_name}")
+                else:
+                    failed = True
+                    notes.append(f"ERROR POST label {label_name} HTTP {pst}: {presp}")
+            continue
+
+        live_name = str(live.get("name", label_name))
+        live_color = str(live.get("color", "")).lstrip("#").lower()
+        live_desc = str(live.get("description") or "")
+        diffs: list[str] = []
+        if live_name != label_name:
+            diffs.append(f"name: {live_name!r}->{label_name!r}")
+        if live_color != desired_color:
+            diffs.append(f"color: {live_color!r}->{desired_color!r}")
+        if live_desc != desired_desc:
+            diffs.append(f"description: {live_desc!r}->{desired_desc!r}")
+        if not diffs:
+            continue
+
+        drifted = True
+        diff_str = ", ".join(diffs)
+        encoded_name = urllib.parse.quote(live_name, safe="")
+        if not apply:
+            notes.append(f"DRIFT label {label_name} ({diff_str})")
+        elif dry_run:
+            notes.append(
+                f"DRY-RUN PATCH /repos/{org}/{repo_name}/labels/{encoded_name} ({label_name}: {diff_str})"
+            )
+        else:
+            pst, presp = gh_api(
+                f"/repos/{org}/{repo_name}/labels/{encoded_name}",
+                method="PATCH",
+                payload={"new_name": label_name, "color": desired_color, "description": desired_desc},
+            )
+            if pst in (200, 201):
+                notes.append(f"UPDATED label {label_name} ({diff_str})")
+            else:
+                failed = True
+                notes.append(f"ERROR PATCH label {label_name} HTTP {pst}: {presp}")
+
+    return drifted, failed, notes
+
+
 def check_and_sync_repo(
     org: str,
     repo_name: str,
@@ -364,9 +642,34 @@ def check_and_sync_repo(
         failed = True
         notes.append(f"ERROR GET actions/permissions/workflow HTTP {st}: {act_data}")
 
+    # 3b. Per-repo custom property values (runs on all repos including empty)
+    cp_drifted, cp_failed, cp_notes = _sync_repo_custom_properties(
+        org,
+        repo_name,
+        repo_cfg,
+        policy,
+        apply=apply,
+        dry_run=dry_run,
+    )
+    drifted = drifted or cp_drifted
+    failed = failed or cp_failed
+    notes.extend(cp_notes)
+
     if is_empty:
-        notes.append("SKIP Dependabot/rulesets/CODEOWNERS (empty repository)")
+        notes.append("SKIP labels/Dependabot/rulesets/CODEOWNERS (empty repository)")
         return ((not failed) if (apply and not dry_run) else (not drifted and not failed), notes)
+
+    # 3c. Non-destructive standard labels upsert (non-empty repos only)
+    lbl_drifted, lbl_failed, lbl_notes = _sync_repo_labels(
+        org,
+        repo_name,
+        policy,
+        apply=apply,
+        dry_run=dry_run,
+    )
+    drifted = drifted or lbl_drifted
+    failed = failed or lbl_failed
+    notes.extend(lbl_notes)
 
     # 4. Dependabot alerts + automated security updates
     if sec_cfg.get("dependabot_alerts", False):
@@ -594,6 +897,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_POLICY_PATH,
         help=f"Path to org-policy.json (default: {DEFAULT_POLICY_PATH}).",
     )
+    parser.add_argument(
+        "--skip-org-properties",
+        action="store_true",
+        help="Skip organization-level custom property schema sync.",
+    )
     return parser.parse_args(argv)
 
 
@@ -614,6 +922,20 @@ def main(argv: list[str] | None = None) -> int:
 
     apply_mode = bool(args.apply)
     overall_ok = True
+
+    if not args.repos and not args.skip_org_properties:
+        org_ok, org_notes = sync_org_custom_properties(
+            org,
+            policy,
+            apply=apply_mode,
+            dry_run=bool(args.dry_run),
+        )
+        org_label = "PASS" if org_ok else ("DRIFT" if not apply_mode or args.dry_run else "FAIL")
+        print(f"[{org_label}] {org} (org custom_properties_schema)")
+        for note in org_notes:
+            print(f"  - {note}")
+        if not org_ok:
+            overall_ok = False
 
     for repo_name in target_names:
         ok, notes = check_and_sync_repo(

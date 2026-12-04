@@ -1,16 +1,21 @@
 # Kaiverse Organization Governance & Branch Protection
 
-This repository (`kaiverse-io/.github`) is the canonical source of truth for organization-wide security policy, community health defaults, and repository governance-as-code across `kaiverse-io`.
+This repository (`kaiverse-io/.github`) is the canonical source of truth for organization-wide security policy, community health defaults, reusable CI primitives, and repository governance-as-code across `kaiverse-io`.
 
 ## Source of Truth
 
 | Artifact | Purpose |
 | --- | --- |
 | `SECURITY.md` | Organization-wide vulnerability disclosure policy inherited by repos without a local `SECURITY.md`. |
+| `CONTRIBUTING.md` | Default contribution guide (Conventional Commits, `OUTCOMES.md` & `CONSTITUTION.md` contracts, Blind Witness review, Renovate/Dependabot split). |
+| `CODE_OF_CONDUCT.md` | Contributor Covenant v2.1 enforced by `@kaiverse-io/founders`. |
+| `profile/README.md` | Public organization profile rendered at `https://github.com/kaiverse-io`. |
 | `CODEOWNERS` | Default ownership (`*   @kaiverse-io/founders`) for `kaiverse-io/.github`, backed by `@kaiverse-io/founders` (`privacy: closed` / Visible, maintainer `km2411`, `admin` across all 13 repos). |
-| `governance/org-policy.json` | Declarative baseline for all 13 `kaiverse-io` repositories (settings, Actions permissions, security features, rulesets, required status checks). |
-| `scripts/sync_org_protection.py` | Pure stdlib Python 3 CLI to audit (`--check`) and idempotently converge (`--apply`) repository settings via `gh api`. |
-| `.github/workflows/governance-check.yaml` | CI gate (`Governance policy check`) validating `org-policy.json`, `.env.example` safety, and `sync_org_protection.py`. |
+| `.github/actions/setup-kaiverse-python/action.yml` | Composite action setting up SHA-pinned `uv` / Python and cached pinned `just` (+ optional `gitleaks`). |
+| `.github/workflows/reusable-product-gate.yaml` | Reusable `workflow_call` `Customer & Outcome check` for `feat:` PRs. |
+| `governance/org-policy.json` | Declarative baseline for all 13 `kaiverse-io` repositories (settings, Actions permissions, security features, rulesets, required status checks, `standard_labels`, `custom_properties_schema`, and per-repo `properties`). |
+| `scripts/sync_org_protection.py` | Pure stdlib Python 3 CLI to audit (`--check`) and idempotently converge (`--apply`) repository settings, custom properties, and additive labels via `gh api`. |
+| `.github/workflows/governance-check.yaml` | CI gate (`Governance policy check`) validating `org-policy.json`, `.env.example` safety, `renovate-preset.json`, issue/PR templates, SHA-pinned Actions, and `sync_org_protection.py`. |
 
 ## Three-Ruleset Architecture
 
@@ -54,23 +59,45 @@ Any legacy ruleset listed in `obsolete_rulesets` (currently `["protect-force-pus
 
 Workflows that use `on.pull_request.paths` filters—specifically `adlc-gate.yaml` (`Eval + security-review gate`), which triggers only on agent-affecting paths (`prompts/**`, `evals/**`, `src/*/core/**`, `infra/**`, etc.)—**must not** be listed in `required_status_checks`. When a path-filtered check is required, GitHub leaves PRs that do not touch those paths in a perpetual `Expected — Waiting for status to be reported` state, blocking merges.
 
-By contrast, `product-gate.yaml` (`Customer & Outcome check`) has **no** `paths:` filter and runs on every PR, so it is safe to require and is included in `required_status_checks` on every repository that defines it.
+By contrast, `product-gate.yaml` (`Customer & Outcome check`, also available via `.github/workflows/reusable-product-gate.yaml`) has **no** `paths:` filter and runs on every PR, so it is safe to require and is included in `required_status_checks` on every repository that defines it.
 
-## Repository Baseline Defaults
+## Canonical Labels & Custom Properties
+
+### Standard Labels (Strictly Additive)
+
+`governance/org-policy.json` defines `standard_labels` (`adlc:auto`, `adlc:candidate`, `needs-human-review`, `security`, `governance`, `outcome-validated`, `blocked-external`, `breaking`). `sync_org_protection.py` creates missing labels (`POST`) and updates drifted color/description (`PATCH`) on non-empty repositories without **ever** deleting existing repository-specific labels.
+
+### Organization Custom Properties
+
+`custom_properties_schema` defines five required organization properties editable by `org_actors`:
+
+- `tier` (`single_select`, default `domain`): `floor`, `os`, `engine`, `world`, `domain`, `governance`, `web`, `sandbox`
+- `stage` (`single_select`, default `park`): `build`, `dogfood`, `validate`, `park`, `sandbox`
+- `chassis_managed` (`true_false`, default `"false"`)
+- `has_cli` (`true_false`, default `"false"`)
+- `saas_externalizable` (`true_false`, default `"false"`)
+
+On full-org runs (unless `--skip-org-properties` is passed), `sync_org_protection.py` audits and converges the org schema (`PUT /orgs/{org}/properties/schema/{name}`), and for every repository (including empty repositories) it audits and converges per-repo `properties` values (`PATCH /orgs/{org}/properties/values`).
+
+## Repository Baseline Defaults & Dependency Split
 
 In addition to rulesets, `governance/org-policy.json` enforces:
 
 - **Merge & branch hygiene:** `delete_branch_on_merge: true`, `allow_auto_merge: true`, `allow_squash_merge: true`, `allow_merge_commit: false`, `allow_rebase_merge: true`.
 - **Actions token least privilege:** `default_workflow_permissions: "read"`, `can_approve_pull_request_reviews: false`.
 - **Security automation:** `dependabot_alerts: true` and `dependabot_security_updates: true` on all non-empty repositories; `secret_scanning`, `secret_scanning_push_protection`, `secret_scanning_non_provider_patterns`, and `secret_scanning_validity_checks` enabled on all public non-empty repositories.
+- **Dependabot vs Renovate:** Dependabot handles immediate CVE security alerts/updates; `renovate-preset.json` configures scheduled weekly dependency PRs (`minimumReleaseAge: "3 days"`, `prConcurrentLimit: 5`, `vulnerabilityAlerts.enabled: false`) and GitHub Action digest pinning.
 
 ## Auditing and Enforcing (`sync_org_protection.py`)
 
-Requires an authenticated `gh` CLI with repository admin permissions on `kaiverse-io`:
+Requires an authenticated `gh` CLI with repository and organization admin permissions on `kaiverse-io`:
 
 ```bash
-# Audit all 13 repos (read-only; exits non-zero on drift)
+# Audit all 13 repos + org custom property schema (read-only; exits non-zero on drift)
 python3 scripts/sync_org_protection.py --check
+
+# Audit repos without checking org-level custom property schema
+python3 scripts/sync_org_protection.py --check --skip-org-properties
 
 # Audit a single repo
 python3 scripts/sync_org_protection.py --check --repo workforce
@@ -81,7 +108,7 @@ python3 scripts/sync_org_protection.py --apply --dry-run
 # Converge a single repo (e.g., canary rollout)
 python3 scripts/sync_org_protection.py --apply --repo .github
 
-# Converge all repos in governance/org-policy.json
+# Converge org schema and all repos in governance/org-policy.json
 python3 scripts/sync_org_protection.py --apply
 ```
 

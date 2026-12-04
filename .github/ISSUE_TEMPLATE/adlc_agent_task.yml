@@ -1,0 +1,72 @@
+name: ADLC Agent Task
+description: >-
+  Ready-for-Agent task specification aligned with adlc-ready-gate. Created with
+  adlc:candidate; maintainers move the Project V2 item to Ready and add
+  adlc:auto to dispatch.
+title: "[adlc]: "
+labels: ["adlc:candidate"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Maintainer Dispatch Note:** New tasks start with `adlc:candidate` and are **not** auto-dispatched on creation. To dispatch to the autonomous workforce (`adlc-ready-gate`), verify all fields below, ensure zero open `blocked_by` issues or linked PRs, move the GitHub Project V2 status to `Ready`, and apply the `adlc:auto` label.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: Clear, single-objective summary of what needs to be implemented or fixed.
+      placeholder: "Implement X so that Y behaves as Z."
+    validations:
+      required: true
+
+  - type: input
+    id: outcome_link
+    attributes:
+      label: Persona & Outcome Link
+      description: Which persona, KPI, guardrail, or assumption in OUTCOMES.md does this advance? (Or state internal-hygiene rationale.)
+      placeholder: "e.g. Studio Owner / North Star KPI (or Internal CI hygiene)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & Target Files
+      description: Bounded file paths, modules, or symbols the agent should modify.
+      placeholder: |
+        - `src/...`
+        - `tests/...`
+    validations:
+      required: true
+
+  - type: textarea
+    id: non_goals
+    attributes:
+      label: Non-Goals
+      description: Explicit boundaries and files/behaviors that must not be changed.
+      placeholder: "- Do not modify unrelated modules or weaken CI gates."
+    validations:
+      required: false
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: >-
+        Required by adlc-ready-gate: include at least one Markdown checklist item
+        ("- [ ] ...") describing a verifiable pass/fail condition.
+      placeholder: |
+        - [ ] Behavior X returns Y under condition Z
+        - [ ] Regression test covers edge case W
+    validations:
+      required: true
+
+  - type: input
+    id: verification_command
+    attributes:
+      label: Deterministic Verification Command
+      description: Exact command(s) that verify completion locally and in CI.
+      placeholder: "just test-fast tests/test_example.py && uv run ruff check src/ tests/"
+    validations:
+      required: true

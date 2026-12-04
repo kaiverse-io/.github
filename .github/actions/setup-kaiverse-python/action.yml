@@ -1,0 +1,86 @@
+name: Setup Kaiverse Python
+description: Install pinned Python (via uv), just, and optional gitleaks with caching.
+
+inputs:
+  python-version:
+    description: Python version passed to astral-sh/setup-uv
+    required: false
+    default: "3.12"
+  just-version:
+    description: Version of casey/just to install
+    required: false
+    default: "1.56.0"
+  install-gitleaks:
+    description: Whether to install gitleaks ("true" or "false")
+    required: false
+    default: "false"
+  gitleaks-version:
+    description: Version of gitleaks to install when install-gitleaks is "true"
+    required: false
+    default: "8.21.2"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup uv and Python
+      uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      with:
+        python-version: ${{ inputs.python-version }}
+        enable-cache: true
+
+    - name: Cache Kaiverse CLI tools
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ~/.local/share/kaiverse-bin
+        key: kaiverse-tools-${{ runner.os }}-${{ runner.arch }}-just-${{ inputs.just-version }}-gitleaks-${{ inputs.install-gitleaks }}-${{ inputs.gitleaks-version }}
+
+    - name: Install pinned just and optional gitleaks
+      shell: bash
+      env:
+        JUST_VERSION: ${{ inputs.just-version }}
+        INSTALL_GITLEAKS: ${{ inputs.install-gitleaks }}
+        GITLEAKS_VERSION: ${{ inputs.gitleaks-version }}
+      run: |
+        set -euo pipefail
+        BIN_DIR="${HOME}/.local/share/kaiverse-bin"
+        mkdir -p "${BIN_DIR}"
+
+        arch="$(uname -m)"
+        case "${arch}" in
+          x86_64)
+            just_arch="x86_64"
+            gitleaks_arch="x64"
+            ;;
+          aarch64|arm64)
+            just_arch="aarch64"
+            gitleaks_arch="arm64"
+            ;;
+          *)
+            echo "Unsupported architecture: ${arch}" >&2
+            exit 1
+            ;;
+        esac
+
+        if [ ! -x "${BIN_DIR}/just" ]; then
+          tmp_just="$(mktemp -d)"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors \
+            "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-${just_arch}-unknown-linux-musl.tar.gz" \
+            | tar -xz -C "${tmp_just}" just
+          install -m 0755 "${tmp_just}/just" "${BIN_DIR}/just"
+          rm -rf "${tmp_just}"
+        fi
+
+        if [ "${INSTALL_GITLEAKS}" = "true" ] && [ ! -x "${BIN_DIR}/gitleaks" ]; then
+          tmp_gl="$(mktemp -d)"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${gitleaks_arch}.tar.gz" \
+            | tar -xz -C "${tmp_gl}" gitleaks
+          install -m 0755 "${tmp_gl}/gitleaks" "${BIN_DIR}/gitleaks"
+          rm -rf "${tmp_gl}"
+        fi
+
+        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+        "${BIN_DIR}/just" --version
+        if [ "${INSTALL_GITLEAKS}" = "true" ]; then
+          "${BIN_DIR}/gitleaks" version
+        fi
