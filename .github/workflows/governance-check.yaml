@@ -22,22 +22,83 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Validate governance/org-policy.json and push-hygiene patterns
+      - name: Validate governance/org-policy.json, templates, workflows, and SHA pinning
         run: |
           python3 - <<'PY'
           import fnmatch
           import json
           import pathlib
+          import re
+          import subprocess
           import sys
 
           sys.path.insert(0, "scripts")
           import sync_org_protection as sop
 
+          def load_yaml(path: pathlib.Path) -> dict:
+              proc = subprocess.run(
+                  [
+                      "ruby",
+                      "-ryaml",
+                      "-rjson",
+                      "-e",
+                      "puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))",
+                      str(path),
+                  ],
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              assert proc.returncode == 0, f"Invalid YAML in {path}: {proc.stderr.strip()}"
+              parsed = json.loads(proc.stdout)
+              assert isinstance(parsed, dict), f"Expected YAML mapping in {path}"
+              return parsed
+
+          # 1. Validate governance/org-policy.json
           policy_path = pathlib.Path("governance/org-policy.json")
           policy = json.loads(policy_path.read_text(encoding="utf-8"))
 
-          for key in ("schema_version", "org", "defaults", "obsolete_rulesets", "rulesets", "repos"):
+          for key in (
+              "schema_version",
+              "org",
+              "defaults",
+              "standard_labels",
+              "custom_properties_schema",
+              "obsolete_rulesets",
+              "rulesets",
+              "repos",
+          ):
               assert key in policy, f"Missing top-level key: {key}"
+
+          standard_labels = policy["standard_labels"]
+          assert isinstance(standard_labels, dict) and standard_labels, "standard_labels must be non-empty object"
+          for lname, lcfg in standard_labels.items():
+              assert isinstance(lname, str) and lname, f"Invalid label name: {lname!r}"
+              assert isinstance(lcfg, dict), f"Label {lname!r} must be an object"
+              color = str(lcfg.get("color", "")).lstrip("#")
+              assert re.fullmatch(r"[0-9a-fA-F]{6}", color), f"Label {lname!r}: invalid hex color {lcfg.get('color')!r}"
+              desc = lcfg.get("description")
+              assert isinstance(desc, str) and desc.strip(), f"Label {lname!r}: description required"
+
+          prop_schema = policy["custom_properties_schema"]
+          assert isinstance(prop_schema, dict) and prop_schema, "custom_properties_schema must be non-empty object"
+          for pname, pcfg in prop_schema.items():
+              assert isinstance(pcfg, dict), f"Property {pname!r} must be an object"
+              vtype = pcfg.get("value_type")
+              assert vtype in ("single_select", "true_false", "string", "multi_select"), f"Invalid value_type for {pname!r}: {vtype!r}"
+              assert isinstance(pcfg.get("required"), bool), f"Property {pname!r}: required must be bool"
+              assert pcfg.get("values_editable_by") in ("org_actors", "org_and_repo_actors"), (
+                  f"Property {pname!r}: invalid values_editable_by"
+              )
+              if vtype == "single_select":
+                  allowed = pcfg.get("allowed_values")
+                  assert isinstance(allowed, list) and allowed, f"Property {pname!r}: allowed_values required"
+                  if pcfg["required"]:
+                      assert pcfg.get("default_value") in allowed, f"Property {pname!r}: default_value must be in allowed_values"
+              elif vtype == "true_false" and pcfg["required"]:
+                  assert str(pcfg.get("default_value")).lower() in ("true", "false"), (
+                      f"Property {pname!r}: default_value must be 'true' or 'false'"
+                  )
 
           repos = policy["repos"]
           assert len(repos) >= 13, f"Expected at least 13 repos, got {len(repos)}"
@@ -51,6 +112,19 @@ jobs:
                   assert isinstance(chk, str) and chk, f"{name}: invalid check {chk!r}"
               for bkey in ("codeowners_gate", "require_code_owner_review", "expect_codeowners", "push_hygiene"):
                   assert isinstance(cfg[bkey], bool), f"{name}: {bkey} must be bool"
+
+              repo_props = cfg.get("properties")
+              assert isinstance(repo_props, dict), f"{name}: missing properties map"
+              for pk, pv in repo_props.items():
+                  assert pk in prop_schema, f"{name}: unknown property {pk!r} not in custom_properties_schema"
+                  ps = prop_schema[pk]
+                  if ps["value_type"] == "single_select":
+                      assert pv in ps["allowed_values"], f"{name}: property {pk}={pv!r} not in allowed_values"
+                  elif ps["value_type"] == "true_false":
+                      assert isinstance(pv, bool) or pv in ("true", "false"), f"{name}: property {pk}={pv!r} must be boolean"
+              for req_k, req_schema in prop_schema.items():
+                  if req_schema.get("required"):
+                      assert req_k in repo_props, f"{name}: missing required custom property {req_k!r}"
 
               desired = sop.build_desired_rulesets(policy, cfg)
               if cfg["empty"]:
@@ -95,7 +169,58 @@ jobs:
           ):
               assert matches_any(blocked), f"Pattern failed to block {blocked!r}"
 
-          print(f"Validated {len(repos)} repositories and {len(patterns)} push-hygiene patterns.")
+          # 2. Validate renovate-preset.json
+          renovate = json.loads(pathlib.Path("renovate-preset.json").read_text(encoding="utf-8"))
+          for ext in ("config:recommended", "helpers:pinGitHubActionDigests"):
+              assert ext in renovate.get("extends", []), f"renovate-preset.json missing extends {ext!r}"
+          assert renovate.get("schedule"), "renovate-preset.json missing schedule"
+          assert renovate.get("minimumReleaseAge"), "renovate-preset.json missing minimumReleaseAge"
+          assert isinstance(renovate.get("prConcurrentLimit"), int) and renovate["prConcurrentLimit"] > 0
+          assert renovate.get("vulnerabilityAlerts", {}).get("enabled") is False
+
+          # 3. Validate PR template heading and YAML templates / actions / workflows
+          pr_tpl = pathlib.Path(".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+          assert re.search(r"^## Customer & Outcome\b", pr_tpl, re.MULTILINE), (
+              ".github/PULL_REQUEST_TEMPLATE.md must include '## Customer & Outcome'"
+          )
+
+          yaml_targets = sorted(pathlib.Path(".github/ISSUE_TEMPLATE").glob("*.yml"))
+          yaml_targets.extend(sorted(pathlib.Path(".github/actions").rglob("action.yml")))
+          yaml_targets.extend(sorted(pathlib.Path(".github/actions").rglob("action.yaml")))
+          yaml_targets.extend(sorted(pathlib.Path(".github/workflows").glob("*.yml")))
+          yaml_targets.extend(sorted(pathlib.Path(".github/workflows").glob("*.yaml")))
+          assert yaml_targets, "Expected YAML files under .github/"
+
+          for ypath in yaml_targets:
+              data = load_yaml(ypath)
+              if ypath.name == "adlc_agent_task.yml":
+                  labels = data.get("labels", [])
+                  assert "adlc:candidate" in labels, "adlc_agent_task.yml must set labels: ['adlc:candidate']"
+                  assert "adlc:auto" not in labels, "adlc_agent_task.yml must NOT set adlc:auto on creation"
+
+          # 4. Enforce 40-char SHA pinning for all uses: in workflows and actions
+          sha_targets = [
+              p for p in yaml_targets if p.parts[1] in ("workflows", "actions")
+          ]
+          uses_re = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"\s#]+)['\"]?")
+          pinned_re = re.compile(r"^[^@]+@[0-9a-f]{40}$")
+          for spath in sha_targets:
+              for lineno, line in enumerate(spath.read_text(encoding="utf-8").splitlines(), start=1):
+                  if line.lstrip().startswith("#"):
+                      continue
+                  m = uses_re.match(line)
+                  if not m:
+                      continue
+                  ref = m.group(1)
+                  if ref.startswith("./"):
+                      continue
+                  assert pinned_re.match(ref), f"{spath}:{lineno}: action {ref!r} must be pinned to a 40-char commit SHA"
+
+          print(
+              f"Validated {len(repos)} repos, {len(patterns)} push-hygiene patterns, "
+              f"{len(standard_labels)} standard labels, {len(prop_schema)} custom properties, "
+              f"and {len(yaml_targets)} YAML files."
+          )
           PY
 
       - name: Compile and smoke-test sync_org_protection.py

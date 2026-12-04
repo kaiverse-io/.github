@@ -1,0 +1,97 @@
+name: Reusable Product & Customer Outcome Gate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  product-gate:
+    name: Customer & Outcome check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Check Customer & Outcome link on feat PRs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || github.base_ref || 'main' }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          import subprocess
+          import sys
+
+          event_name = os.environ.get("EVENT_NAME", "").strip()
+          title = os.environ.get("PR_TITLE", "").strip()
+          body = os.environ.get("PR_BODY", "").strip()
+
+          if not title:
+              print(f"Skipping product gate: no pull_request payload on event {event_name!r}.")
+              sys.exit(0)
+
+          if not re.match(r"^feat(?:\([^)]+\))?!?:", title, re.IGNORECASE):
+              print(f"Skipping product gate for non-feat PR: {title!r}")
+              sys.exit(0)
+
+          outcomes = pathlib.Path("OUTCOMES.md")
+          status = "draft"
+          if outcomes.is_file():
+              fm = re.match(r"^---\n(.*?)\n---\n", outcomes.read_text(errors="replace"), re.DOTALL)
+              if fm:
+                  m = re.search(r"^status:\s*(\S+)", fm.group(1), re.MULTILINE)
+                  if m:
+                      status = m.group(1).strip().strip("'\"").lower()
+
+          if status != "active":
+              print(
+                  "::warning file=OUTCOMES.md::OUTCOMES.md is still status: draft while shipping a feat PR "
+                  "— run /product-discovery and promote to status: active."
+              )
+          else:
+              if not body:
+                  print(
+                      "::error::Active OUTCOMES.md requires a PR description with Customer & Outcome.",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              sec = re.search(r"^## Customer & Outcome\b(.*?)(?=^## |\Z)", body, re.MULTILINE | re.DOTALL)
+              region = sec.group(1) if sec else body
+              if "<!--" in region:
+                  print(
+                      "::error::Customer & Outcome section still contains unfilled <!-- ... --> placeholders.",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              if not re.search(r"\b(persona|kpi|outcome|guardrail|n/a)\b", region, re.IGNORECASE):
+                  print(
+                      "::error::feat PR under active OUTCOMES.md must cite Target Persona + KPI/Guardrail (or explicit N/A).",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              print("Customer & Outcome check passed for active feat PR.")
+
+          base_ref = os.environ.get("BASE_REF", "main").strip() or "main"
+          diff = subprocess.run(
+              ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          if diff.returncode == 0:
+              changed = diff.stdout.splitlines()
+              touched_src = any(p.startswith("src/") for p in changed)
+              touched_docs = any(p.startswith("docs/") or p == "OUTCOMES.md" for p in changed)
+              if touched_src and not touched_docs:
+                  print(
+                      "::warning::src/ changed without a docs/ update — run /docs-drafter if user-facing behavior changed."
+                  )
+          PY

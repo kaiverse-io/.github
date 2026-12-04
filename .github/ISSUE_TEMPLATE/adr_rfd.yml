@@ -1,0 +1,42 @@
+name: Architecture Decision / Cross-Repo RFD
+description: Propose an Architecture Decision Record (ADR) or cross-repository Request for Discussion (RFD)
+title: "[rfd]: "
+labels: ["governance"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context & Problem Statement
+      description: What architectural force, constraint, or cross-repo mismatch motivates this decision?
+    validations:
+      required: true
+
+  - type: textarea
+    id: options
+    attributes:
+      label: Options Considered
+      description: List the viable alternatives (including doing nothing / keeping status quo).
+      placeholder: |
+        1. Option A — ...
+        2. Option B — ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: Trade-offs & Recommendation
+      description: Compare operational cost, security boundaries, reversibility, and recommended choice.
+    validations:
+      required: true
+
+  - type: textarea
+    id: cross_repo_impact
+    attributes:
+      label: Cross-Repo Impact & Atlas RFD Link
+      description: List affected Kaiverse repositories and link the corresponding RFD in kaiverse-io/atlas/rfds/ (or local MADR ADR path).
+      placeholder: |
+        - Affected repos: `workforce`, `chassis`
+        - Atlas RFD: `kaiverse-io/atlas/rfds/0001-...`
+    validations:
+      required: true

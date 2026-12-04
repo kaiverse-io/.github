@@ -4,5 +4,10 @@
     "config:recommended",
     "helpers:pinGitHubActionDigests"
   ],
-  "schedule": ["before 06:00 on Monday"]
+  "schedule": ["before 06:00 on Monday"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 5,
+  "vulnerabilityAlerts": {
+    "enabled": false
+  }
 }

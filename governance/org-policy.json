@@ -22,6 +22,94 @@
       "public_secret_scanning_validity_checks": true
     }
   },
+  "standard_labels": {
+    "adlc:auto": {
+      "color": "0e8a16",
+      "description": "Ready-for-Agent issue eligible for automated workforce dispatch"
+    },
+    "adlc:candidate": {
+      "color": "bfd4f2",
+      "description": "Candidate agent task pending Ready-gate triage"
+    },
+    "needs-human-review": {
+      "color": "d93f0b",
+      "description": "Requires founder / CODEOWNER review before proceeding"
+    },
+    "security": {
+      "color": "b60205",
+      "description": "Security vulnerability, secret hygiene, or trust boundary"
+    },
+    "governance": {
+      "color": "5319e7",
+      "description": "Org policies, rulesets, CODEOWNERS, or CI gates"
+    },
+    "outcome-validated": {
+      "color": "1d76db",
+      "description": "Verified against OUTCOMES.md KPI or guardrail check"
+    },
+    "blocked-external": {
+      "color": "fbca04",
+      "description": "Blocked on external vendor, credentials, or billing"
+    },
+    "breaking": {
+      "color": "b60205",
+      "description": "Breaking API, CLI, or contract change"
+    }
+  },
+  "custom_properties_schema": {
+    "tier": {
+      "value_type": "single_select",
+      "required": true,
+      "default_value": "domain",
+      "description": "Architectural tier of the repository within Kaiverse",
+      "allowed_values": [
+        "floor",
+        "os",
+        "engine",
+        "world",
+        "domain",
+        "governance",
+        "web",
+        "sandbox"
+      ],
+      "values_editable_by": "org_actors"
+    },
+    "stage": {
+      "value_type": "single_select",
+      "required": true,
+      "default_value": "park",
+      "description": "Current lifecycle stage of the repository",
+      "allowed_values": [
+        "build",
+        "dogfood",
+        "validate",
+        "park",
+        "sandbox"
+      ],
+      "values_editable_by": "org_actors"
+    },
+    "chassis_managed": {
+      "value_type": "true_false",
+      "required": true,
+      "default_value": "false",
+      "description": "Whether the repository is managed via the chassis Copier template",
+      "values_editable_by": "org_actors"
+    },
+    "has_cli": {
+      "value_type": "true_false",
+      "required": true,
+      "default_value": "false",
+      "description": "Whether the repository ships a CLI entrypoint",
+      "values_editable_by": "org_actors"
+    },
+    "saas_externalizable": {
+      "value_type": "true_false",
+      "required": true,
+      "default_value": "false",
+      "description": "Whether the repository can be externalized as a SaaS product",
+      "values_editable_by": "org_actors"
+    }
+  },
   "obsolete_rulesets": [
     "protect-force-push"
   ],
@@ -153,7 +241,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": false
+      "push_hygiene": false,
+      "properties": {
+        "tier": "floor",
+        "stage": "dogfood",
+        "chassis_managed": false,
+        "has_cli": false,
+        "saas_externalizable": false
+      }
     },
     "workforce": {
       "visibility": "private",
@@ -167,7 +262,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": true
+      "push_hygiene": true,
+      "properties": {
+        "tier": "os",
+        "stage": "build",
+        "chassis_managed": true,
+        "has_cli": false,
+        "saas_externalizable": true
+      }
     },
     "marqe": {
       "visibility": "private",
@@ -181,7 +283,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": true
+      "push_hygiene": true,
+      "properties": {
+        "tier": "engine",
+        "stage": "validate",
+        "chassis_managed": true,
+        "has_cli": true,
+        "saas_externalizable": true
+      }
     },
     "kalainova": {
       "visibility": "private",
@@ -196,7 +305,14 @@
       "require_code_owner_review": false,
       "expect_codeowners": true,
       "push_hygiene": true,
-      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @kaiverse-io/founders"
+      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @kaiverse-io/founders",
+      "properties": {
+        "tier": "engine",
+        "stage": "build",
+        "chassis_managed": true,
+        "has_cli": true,
+        "saas_externalizable": true
+      }
     },
     "qortia": {
       "visibility": "public",
@@ -210,7 +326,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": false
+      "push_hygiene": false,
+      "properties": {
+        "tier": "os",
+        "stage": "park",
+        "chassis_managed": true,
+        "has_cli": false,
+        "saas_externalizable": true
+      }
     },
     "agnova": {
       "visibility": "public",
@@ -225,7 +348,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": false
+      "push_hygiene": false,
+      "properties": {
+        "tier": "os",
+        "stage": "park",
+        "chassis_managed": true,
+        "has_cli": false,
+        "saas_externalizable": true
+      }
     },
     "kbm-desk": {
       "visibility": "private",
@@ -239,7 +369,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": true
+      "push_hygiene": true,
+      "properties": {
+        "tier": "domain",
+        "stage": "validate",
+        "chassis_managed": true,
+        "has_cli": false,
+        "saas_externalizable": true
+      }
     },
     "atlas": {
       "visibility": "private",
@@ -253,7 +390,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": true
+      "push_hygiene": true,
+      "properties": {
+        "tier": "floor",
+        "stage": "dogfood",
+        "chassis_managed": true,
+        "has_cli": true,
+        "saas_externalizable": false
+      }
     },
     "aither": {
       "visibility": "private",
@@ -266,7 +410,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": true
+      "push_hygiene": true,
+      "properties": {
+        "tier": "domain",
+        "stage": "park",
+        "chassis_managed": true,
+        "has_cli": false,
+        "saas_externalizable": false
+      }
     },
     ".github": {
       "visibility": "public",
@@ -279,7 +430,14 @@
       "codeowners_gate": true,
       "require_code_owner_review": true,
       "expect_codeowners": true,
-      "push_hygiene": false
+      "push_hygiene": false,
+      "properties": {
+        "tier": "governance",
+        "stage": "dogfood",
+        "chassis_managed": false,
+        "has_cli": false,
+        "saas_externalizable": false
+      }
     },
     "kaiverse-website": {
       "visibility": "private",
@@ -291,7 +449,14 @@
       "require_code_owner_review": false,
       "expect_codeowners": false,
       "push_hygiene": true,
-      "note": "Default branch is master; no CODEOWNERS or CI workflows yet"
+      "note": "Default branch is master; no CODEOWNERS or CI workflows yet",
+      "properties": {
+        "tier": "web",
+        "stage": "validate",
+        "chassis_managed": false,
+        "has_cli": false,
+        "saas_externalizable": false
+      }
     },
     "dhanyai": {
       "visibility": "private",
@@ -303,7 +468,14 @@
       "require_code_owner_review": false,
       "expect_codeowners": false,
       "push_hygiene": false,
-      "note": "Empty repository; skip Dependabot and rulesets until initial commit lands"
+      "note": "Empty repository; skip Dependabot and rulesets until initial commit lands",
+      "properties": {
+        "tier": "domain",
+        "stage": "park",
+        "chassis_managed": false,
+        "has_cli": false,
+        "saas_externalizable": true
+      }
     },
     "demo-repository": {
       "visibility": "private",
@@ -314,7 +486,14 @@
       "codeowners_gate": false,
       "require_code_owner_review": false,
       "expect_codeowners": false,
-      "push_hygiene": true
+      "push_hygiene": true,
+      "properties": {
+        "tier": "sandbox",
+        "stage": "sandbox",
+        "chassis_managed": false,
+        "has_cli": false,
+        "saas_externalizable": false
+      }
     }
   }
 }
