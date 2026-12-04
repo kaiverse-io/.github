@@ -366,7 +366,7 @@ def check_and_sync_repo(
 
     if is_empty:
         notes.append("SKIP Dependabot/rulesets/CODEOWNERS (empty repository)")
-        return (not drifted and not failed), notes
+        return ((not failed) if (apply and not dry_run) else (not drifted and not failed), notes)
 
     # 4. Dependabot alerts + automated security updates
     if sec_cfg.get("dependabot_alerts", False):

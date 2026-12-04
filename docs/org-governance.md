@@ -7,7 +7,7 @@ This repository (`kaiverse-io/.github`) is the canonical source of truth for org
 | Artifact | Purpose |
 | --- | --- |
 | `SECURITY.md` | Organization-wide vulnerability disclosure policy inherited by repos without a local `SECURITY.md`. |
-| `CODEOWNERS` | Default ownership (`*   @km2411`) for `kaiverse-io/.github`. |
+| `CODEOWNERS` | Default ownership (`*   @kaiverse-io/founders`) for `kaiverse-io/.github`, backed by `@kaiverse-io/founders` (`privacy: closed` / Visible, maintainer `km2411`, `admin` across all 13 repos). |
 | `governance/org-policy.json` | Declarative baseline for all 13 `kaiverse-io` repositories (settings, Actions permissions, security features, rulesets, required status checks). |
 | `scripts/sync_org_protection.py` | Pure stdlib Python 3 CLI to audit (`--check`) and idempotently converge (`--apply`) repository settings via `gh api`. |
 | `.github/workflows/governance-check.yaml` | CI gate (`Governance policy check`) validating `org-policy.json`, `.env.example` safety, and `sync_org_protection.py`. |
@@ -36,7 +36,7 @@ Applied to `~DEFAULT_BRANCH` on active repositories that enforce peer/code-owner
 
 **Why `Actor 5` bypasses only this ruleset:** In a small/founder-led organization, GitHub forbids PR authors from approving their own pull requests. Setting `bypass_mode: "pull_request"` on `codeowners-and-review-gate` allows a repository admin to merge their own PR once CI passes without disabling review requirements for other contributors or bots—while `default-branch-protection` (`bypass_actors: []`) still forbids direct pushes and requires green status checks.
 
-> **Rollout exceptions:** `kalainova` temporarily sets `require_code_owner_review: false` until PR #185 lands and updates its `CODEOWNERS` from `@kaiverse-io` to `@km2411`. `demo-repository`, `dhanyai` (empty), and `kaiverse-website` (default branch `master`, no `CODEOWNERS` yet) omit this ruleset.
+> **Rollout exceptions:** `kalainova` temporarily sets `require_code_owner_review: false` until PR #185 lands and updates its `CODEOWNERS` from `@kaiverse-io` to `@kaiverse-io/founders`. `demo-repository`, `dhanyai` (empty), and `kaiverse-website` (default branch `master`, no `CODEOWNERS` yet) omit this ruleset.
 
 ### 3. `push-hygiene` (`target: "push"`, `bypass_actors: []`)
 
@@ -85,11 +85,13 @@ python3 scripts/sync_org_protection.py --apply --repo .github
 python3 scripts/sync_org_protection.py --apply
 ```
 
-`--check` also queries `GET /repos/{owner}/{repo}/codeowners/errors` for repositories with `expect_codeowners: true`. Because `CODEOWNERS` is a Git-tracked file, syntax or unknown-owner errors (such as `@kaiverse-io` instead of `@km2411`) must be fixed via PR in the target repository.
+`--check` also queries `GET /repos/{owner}/{repo}/codeowners/errors` for repositories with `expect_codeowners: true`. Because `CODEOWNERS` is a Git-tracked file, syntax or unknown-owner errors (such as `@kaiverse-io` instead of `@kaiverse-io/founders`) must be fixed via PR in the target repository.
 
-## Remaining Org-UI Settings (`admin:org` Required)
+## Organization Teams & Remaining Follow-ups
 
-Two organization-level controls cannot be configured via repository endpoints and must be verified in the GitHub Organization UI by an owner (`admin:org`):
+`@kaiverse-io/founders` (`privacy: closed` / Visible, maintainer `km2411`, `admin` across all 13 repositories) is live and owns `CODEOWNERS` across the organization.
 
-1. **Create `@kaiverse-io/founders` team:** Create the `founders` team under `kaiverse-io` with appropriate repository access if team-based `CODEOWNERS` references are desired alongside `@km2411`.
-2. **Confirm Billing hard-stop budgets:** In **Organization Settings → Billing & plans → Budgets and alerts**, verify monthly spending limits and hard stops (stop usage when budget is reached) for GitHub Actions, Packages/storage, and security/Copilot seats.
+Remaining items:
+
+1. **Confirm Billing hard-stop budgets (`admin:org` UI):** In **Organization Settings → Billing & plans → Budgets and alerts**, verify monthly spending limits and hard stops (stop usage when budget is reached) for GitHub Actions, Packages/storage, and security/Copilot seats.
+2. **`kalainova` post-PR `#185` follow-up:** Once `kalainova` PR #185 lands and switches `CODEOWNERS` from `@kaiverse-io` to `@kaiverse-io/founders`, flip `require_code_owner_review` to `true` in `governance/org-policy.json` and run `python3 scripts/sync_org_protection.py --apply --repo kalainova`.
