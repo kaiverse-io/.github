@@ -1,0 +1,104 @@
+name: Governance Policy
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance-policy-check:
+    name: Governance policy check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Validate governance/org-policy.json and push-hygiene patterns
+        run: |
+          python3 - <<'PY'
+          import fnmatch
+          import json
+          import pathlib
+          import sys
+
+          sys.path.insert(0, "scripts")
+          import sync_org_protection as sop
+
+          policy_path = pathlib.Path("governance/org-policy.json")
+          policy = json.loads(policy_path.read_text(encoding="utf-8"))
+
+          for key in ("schema_version", "org", "defaults", "obsolete_rulesets", "rulesets", "repos"):
+              assert key in policy, f"Missing top-level key: {key}"
+
+          repos = policy["repos"]
+          assert len(repos) >= 13, f"Expected at least 13 repos, got {len(repos)}"
+
+          for name, cfg in repos.items():
+              assert cfg["visibility"] in ("public", "private"), f"{name}: invalid visibility"
+              assert isinstance(cfg["default_branch"], str) and cfg["default_branch"], f"{name}: missing default_branch"
+              assert isinstance(cfg["empty"], bool), f"{name}: empty must be bool"
+              assert isinstance(cfg["required_checks"], list), f"{name}: required_checks must be list"
+              for chk in cfg["required_checks"]:
+                  assert isinstance(chk, str) and chk, f"{name}: invalid check {chk!r}"
+              for bkey in ("codeowners_gate", "require_code_owner_review", "expect_codeowners", "push_hygiene"):
+                  assert isinstance(cfg[bkey], bool), f"{name}: {bkey} must be bool"
+
+              desired = sop.build_desired_rulesets(policy, cfg)
+              if cfg["empty"]:
+                  assert desired == {}, f"{name}: empty repo must not define rulesets"
+              else:
+                  assert "default-branch-protection" in desired, f"{name}: missing default-branch-protection"
+                  rule_types = [r["type"] for r in desired["default-branch-protection"]["rules"]]
+                  if cfg["required_checks"]:
+                      assert "required_status_checks" in rule_types
+                  else:
+                      assert "required_status_checks" not in rule_types
+
+          # Verify push-hygiene file_path_restriction does NOT block .env.example
+          push_rules = policy["rulesets"]["push-hygiene"]["rules"]
+          fpr = next(r for r in push_rules if r["type"] == "file_path_restriction")
+          patterns = fpr["parameters"]["restricted_file_paths"]
+
+          def matches_any(candidate: str) -> bool:
+              for pat in patterns:
+                  if pat.startswith("**/"):
+                      suffix = pat[3:]
+                      if candidate == suffix or candidate.endswith("/" + suffix) or fnmatch.fnmatch(candidate, pat):
+                          return True
+                  elif fnmatch.fnmatch(candidate, pat):
+                      return True
+              return False
+
+          for allowed in (".env.example", "config/.env.example", "apps/web/.env.example", ".env.template"):
+              assert not matches_any(allowed), f"Pattern unexpectedly matched {allowed!r}"
+
+          for blocked in (
+              ".env",
+              "apps/api/.env",
+              ".env.local",
+              "web/.env.local",
+              ".env.production",
+              "deploy/.env.production",
+              "server.pem",
+              "certs/tls.key",
+              ".ssh/id_rsa",
+              "keys/id_ed25519",
+          ):
+              assert matches_any(blocked), f"Pattern failed to block {blocked!r}"
+
+          print(f"Validated {len(repos)} repositories and {len(patterns)} push-hygiene patterns.")
+          PY
+
+      - name: Compile and smoke-test sync_org_protection.py
+        run: |
+          python3 -m py_compile scripts/sync_org_protection.py
+          python3 scripts/sync_org_protection.py --help
