@@ -151,10 +151,9 @@
         "devcontainer build"
       ],
       "codeowners_gate": true,
-      "require_code_owner_review": false,
-      "expect_codeowners": false,
-      "push_hygiene": false,
-      "note": "No CODEOWNERS file in chassis yet; flip require_code_owner_review and expect_codeowners to true once added"
+      "require_code_owner_review": true,
+      "expect_codeowners": true,
+      "push_hygiene": false
     },
     "workforce": {
       "visibility": "private",
