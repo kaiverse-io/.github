@@ -5,7 +5,16 @@
     "helpers:pinGitHubActionDigests"
   ],
   "schedule": ["before 06:00 on Monday"],
-  "minimumReleaseAge": "3 days",
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "/^kaiverse-io\\//",
+        "/^ghcr\\.io\\/kaiverse-io\\//"
+      ],
+      "minimumReleaseAge": "0 days"
+    }
+  ],
   "prConcurrentLimit": 5,
   "vulnerabilityAlerts": {
     "enabled": false

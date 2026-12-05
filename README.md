@@ -15,7 +15,7 @@ Organization-wide GitHub community health files, org profile, security policy, r
 - `.github/ISSUE_TEMPLATE/bug_report.yml` — Reproducible bug report (`T1` observed evidence).
 - `.github/ISSUE_TEMPLATE/config.yml` — Links vulnerability reports privately to `SECURITY.md`.
 - `.github/PULL_REQUEST_TEMPLATE.md` — `## Summary`, `## Customer & Outcome`, and `## Verification & Safety` checklist.
-- `renovate-preset.json` — Shared Renovate baseline (weekly schedule, 3-day minimum release age, GitHub Action digest pinning, Dependabot CVE split).
+- `renovate-preset.json` — Shared Renovate baseline (weekly schedule, 7-day minimum release age for external packages and 0-day override for internal `kaiverse-io` packages, GitHub Action digest pinning, Dependabot CVE split).
 
 ## Reusable CI Primitives
 - `.github/actions/setup-kaiverse-python/action.yml` — Composite action setting up SHA-pinned `astral-sh/setup-uv`, cached pinned `just`, and optional `gitleaks`.

@@ -86,7 +86,7 @@ In addition to rulesets, `governance/org-policy.json` enforces:
 - **Merge & branch hygiene:** `delete_branch_on_merge: true`, `allow_auto_merge: true`, `allow_squash_merge: true`, `allow_merge_commit: false`, `allow_rebase_merge: true`.
 - **Actions token least privilege:** `default_workflow_permissions: "read"`, `can_approve_pull_request_reviews: false`.
 - **Security automation:** `dependabot_alerts: true` and `dependabot_security_updates: true` on all non-empty repositories; `secret_scanning`, `secret_scanning_push_protection`, `secret_scanning_non_provider_patterns`, and `secret_scanning_validity_checks` enabled on all public non-empty repositories.
-- **Dependabot vs Renovate:** Dependabot handles immediate CVE security alerts/updates; `renovate-preset.json` configures scheduled weekly dependency PRs (`minimumReleaseAge: "3 days"`, `prConcurrentLimit: 5`, `vulnerabilityAlerts.enabled: false`) and GitHub Action digest pinning.
+- **Dependabot vs Renovate:** Dependabot handles immediate CVE security alerts/updates; `renovate-preset.json` configures scheduled weekly dependency PRs (`minimumReleaseAge: "7 days"` with `"0 days"` override for `kaiverse-io/*` and `ghcr.io/kaiverse-io/*`, `prConcurrentLimit: 5`, `vulnerabilityAlerts.enabled: false`) and GitHub Action digest pinning.
 
 ## Auditing and Enforcing (`sync_org_protection.py`)
 
