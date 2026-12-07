@@ -121,4 +121,3 @@ python3 scripts/sync_org_protection.py --apply
 Remaining items:
 
 1. **Confirm Billing hard-stop budgets (`admin:org` UI):** In **Organization Settings → Billing & plans → Budgets and alerts**, verify monthly spending limits and hard stops (stop usage when budget is reached) for GitHub Actions, Packages/storage, and security/Copilot seats.
-2. **`kalainova` post-PR `#185` follow-up:** Once `kalainova` PR #185 lands and switches `CODEOWNERS` from `@kaiverse-io` to `@kaiverse-io/founders`, flip `require_code_owner_review` to `true` in `governance/org-policy.json` and run `python3 scripts/sync_org_protection.py --apply --repo kalainova`.

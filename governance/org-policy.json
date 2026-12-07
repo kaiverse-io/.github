@@ -302,10 +302,9 @@
         "Customer & Outcome check"
       ],
       "codeowners_gate": true,
-      "require_code_owner_review": false,
+      "require_code_owner_review": true,
       "expect_codeowners": true,
       "push_hygiene": true,
-      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @kaiverse-io/founders",
       "properties": {
         "tier": "engine",
         "stage": "build",
