@@ -67,6 +67,26 @@ By contrast, `product-gate.yaml` (`Customer & Outcome check`, also available via
 
 `governance/org-policy.json` defines `standard_labels` (`adlc:auto`, `adlc:candidate`, `needs-human-review`, `security`, `governance`, `outcome-validated`, `blocked-external`, `breaking`). `sync_org_protection.py` creates missing labels (`POST`) and updates drifted color/description (`PATCH`) on non-empty repositories without **ever** deleting existing repository-specific labels.
 
+**IssueType vs. Labels:** Use GitHub Organization **Issue Types** (`Feature`, `Bug`, `Task`) to classify issue kind rather than duplicating `priority:*` or `bug`/`enhancement` labels per repo, and reserve repository labels for routing/domain scopes (`stage-1`, `horizon-*`, `adlc:auto`, `adlc:candidate`, `parked`, etc.).
+
+### Issue Templates & `adlc-ready-gate` Alignment
+
+`kaiverse-io/.github/.github/ISSUE_TEMPLATE/` defines the organization defaults (`feature_discovery.yml`, `adlc_agent_task.yml`, `bug_report.yml`, `adr_rfd.yml`, `config.yml`). Both `feature_discovery.yml` and `bug_report.yml` include a dedicated `Acceptance Criteria` field (`- [ ] ...`) so issues created via forms can be promoted directly to `adlc:auto`. Repositories must **not** add an isolated `.github/ISSUE_TEMPLATE/` directory unless they also mirror the core org templates and `config.yml` (otherwise GitHub hides org templates).
+
+### Project V2 Schema & Milestones
+
+`governance/org-policy.json` (`project_schema`) standardizes all `kaiverse-io` GitHub Projects on:
+- **`Status`:** `Todo`, `Ready`, `In Progress`, `In Review`, `Done`
+- **`Priority`:** `P0`, `P1`, `P2`, `P3`
+
+`sync_org_protection.py` audits and converges `Status` / `Priority` schemas (preserving option IDs; pass `--skip-projects` to omit). Because GitHub's GraphQL API exposes no mutation to enable built-in Project V2 workflows, maintainers must toggle **`Item closed → Done`** and **`Pull request merged → Done`** in each Project's **Workflows** UI.
+
+**Milestones:** Versioned libraries/tools (`chassis`, `kbm-desk`) use semver/stage release milestones (`v0.29.0`, `M6`, etc.); product roadmaps use `Stage N` / `Horizon N` / `MVP N` / `Phase N` gates rather than calendar sprint dates.
+
+### Organization ADLC Variables
+
+For repositories opting into `chassis` `adlc-dispatch.yaml`, configure `ADLC_INGRESS_URL`, `ADLC_WIF_PROVIDER`, `ADLC_WIF_SERVICE_ACCOUNT`, and `ADLC_REQUIRE_ISSUE_TYPE=true` once at the **Organization** Actions level so each repository only supplies `ADLC_PROJECT_NUMBER`.
+
 ### Organization Custom Properties
 
 `custom_properties_schema` defines five required organization properties editable by `org_actors`:

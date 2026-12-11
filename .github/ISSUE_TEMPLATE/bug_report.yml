@@ -22,3 +22,14 @@ body:
       label: Reproduction Steps
     validations:
       required: false
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: >-
+        Required by adlc-ready-gate if later marked adlc:auto: include at least
+        one Markdown checklist item ("- [ ] ...").
+      placeholder: |
+        - [ ] Regression test reproduces the defect and passes after the fix
+    validations:
+      required: true

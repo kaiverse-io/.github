@@ -113,6 +113,30 @@
   "obsolete_rulesets": [
     "protect-force-push"
   ],
+  "project_schema": {
+    "status_options": [
+      "Todo",
+      "Ready",
+      "In Progress",
+      "In Review",
+      "Done"
+    ],
+    "priority_options": [
+      "P0",
+      "P1",
+      "P2",
+      "P3"
+    ],
+    "projects": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
   "rulesets": {
     "default-branch-protection": {
       "target": "branch",

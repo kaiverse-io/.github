@@ -79,6 +79,179 @@ def gh_api(
     return status, parsed
 
 
+def gh_graphql(query: str, variables: dict[str, Any] | None = None) -> tuple[bool, Any]:
+    """Call `gh api graphql --input -` and return (ok, data_or_error)."""
+    payload: dict[str, Any] = {"query": query}
+    if variables:
+        payload["variables"] = variables
+    proc = subprocess.run(
+        ["gh", "api", "graphql", "--input", "-"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    raw = proc.stdout.strip()
+    if proc.returncode != 0 and not raw:
+        return False, proc.stderr.strip() or f"exit {proc.returncode}"
+    try:
+        parsed = json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        return False, raw or proc.stderr.strip()
+    if parsed.get("errors"):
+        return False, parsed["errors"]
+    return True, parsed.get("data") or {}
+
+
+def sync_org_projects(
+    org: str,
+    policy: dict[str, Any],
+    *,
+    apply: bool,
+    dry_run: bool,
+) -> tuple[bool, list[str]]:
+    """Audit (and optionally converge) GitHub Project V2 Status and Priority schemas."""
+    schema = policy.get("project_schema") or {}
+    proj_nums: list[int] = list(schema.get("projects") or [])
+    want_status: list[str] = list(schema.get("status_options") or [])
+    want_priority: list[str] = list(schema.get("priority_options") or [])
+    if not proj_nums or (not want_status and not want_priority):
+        return True, []
+
+    q_proj = """
+    query($org: String!, $num: Int!) {
+      organization(login: $org) {
+        projectV2(number: $num) {
+          id
+          title
+          fields(first: 50) {
+            nodes {
+              ... on ProjectV2SingleSelectField {
+                id
+                name
+                options { id name color description }
+              }
+            }
+          }
+        }
+      }
+    }
+    """
+    m_upd = """
+    mutation($fid: ID!, $opts: [ProjectV2SingleSelectFieldOptionInput!]!) {
+      updateProjectV2Field(input: {fieldId: $fid, singleSelectOptions: $opts}) {
+        projectV2Field { ... on ProjectV2SingleSelectField { id name } }
+      }
+    }
+    """
+    m_cre = """
+    mutation($pid: ID!, $name: String!, $opts: [ProjectV2SingleSelectFieldOptionInput!]!) {
+      createProjectV2Field(input: {projectId: $pid, dataType: SINGLE_SELECT, name: $name, singleSelectOptions: $opts}) {
+        projectV2Field { ... on ProjectV2SingleSelectField { id name } }
+      }
+    }
+    """
+    status_defaults = {
+        "Todo": ("GRAY", "Backlog / not yet ready for pickup"),
+        "Ready": ("BLUE", "Spec complete, unblocked, and eligible for pickup"),
+        "In Progress": ("YELLOW", "Actively being worked on"),
+        "In Review": ("PURPLE", "PR open and awaiting human review / merge"),
+        "Done": ("GREEN", "Completed and merged"),
+    }
+    priority_defaults = {
+        "P0": ("RED", "Critical / live blocker / CI broken"),
+        "P1": ("ORANGE", "Active sprint / critical path"),
+        "P2": ("YELLOW", "Planned next / Horizon 1 / Phase 2"),
+        "P3": ("GRAY", "Long-term / Parked / Optional"),
+    }
+
+    drifted = False
+    failed = False
+    notes: list[str] = []
+
+    for num in proj_nums:
+        ok, data = gh_graphql(q_proj, {"org": org, "num": num})
+        if not ok:
+            msg = json.dumps(data) if not isinstance(data, str) else data
+            if "INSUFFICIENT_SCOPES" in msg or "Resource not accessible" in msg:
+                notes.append(f"WARN Project #{num} skipped (token lacks project scope)")
+                continue
+            failed = True
+            notes.append(f"ERROR Project #{num} GraphQL: {msg}")
+            continue
+
+        proj = ((data.get("organization") or {}).get("projectV2")) if isinstance(data, dict) else None
+        if not isinstance(proj, dict):
+            drifted = True
+            notes.append(f"DRIFT Project #{num} not found")
+            continue
+
+        fields_by_name = {
+            f["name"]: f
+            for f in ((proj.get("fields") or {}).get("nodes") or [])
+            if isinstance(f, dict) and f.get("name")
+        }
+
+        for fname, want_names, defaults_map in (
+            ("Status", want_status, status_defaults),
+            ("Priority", want_priority, priority_defaults),
+        ):
+            if not want_names:
+                continue
+            live_f = fields_by_name.get(fname)
+            if live_f is None:
+                drifted = True
+                opts = [
+                    {"name": n, "color": defaults_map.get(n, ("GRAY", ""))[0], "description": defaults_map.get(n, ("GRAY", ""))[1]}
+                    for n in want_names
+                ]
+                if not apply:
+                    notes.append(f"DRIFT Project #{num} missing {fname} field")
+                elif dry_run:
+                    notes.append(f"DRY-RUN createProjectV2Field Project #{num} ({fname})")
+                else:
+                    mok, mres = gh_graphql(m_cre, {"pid": proj["id"], "name": fname, "opts": opts})
+                    if mok:
+                        notes.append(f"CREATED Project #{num} {fname} field")
+                    else:
+                        failed = True
+                        notes.append(f"ERROR creating Project #{num} {fname}: {mres}")
+                continue
+
+            live_opts = live_f.get("options") or []
+            live_names = [o.get("name") for o in live_opts]
+            if live_names != want_names:
+                drifted = True
+                by_opt_name = {o.get("name"): o for o in live_opts}
+                opts = []
+                for n in want_names:
+                    existing = by_opt_name.get(n)
+                    dcol, ddesc = defaults_map.get(n, ("GRAY", ""))
+                    if existing is not None:
+                        opts.append({
+                            "id": existing["id"],
+                            "name": n,
+                            "color": existing.get("color") or dcol,
+                            "description": existing.get("description") or ddesc,
+                        })
+                    else:
+                        opts.append({"name": n, "color": dcol, "description": ddesc})
+                if not apply:
+                    notes.append(f"DRIFT Project #{num} {fname} options {live_names} != {want_names}")
+                elif dry_run:
+                    notes.append(f"DRY-RUN updateProjectV2Field Project #{num} ({fname}: {live_names} -> {want_names})")
+                else:
+                    mok, mres = gh_graphql(m_upd, {"fid": live_f["id"], "opts": opts})
+                    if mok:
+                        notes.append(f"UPDATED Project #{num} {fname} options -> {want_names}")
+                    else:
+                        failed = True
+                        notes.append(f"ERROR updating Project #{num} {fname}: {mres}")
+
+    ok = (not failed) if (apply and not dry_run) else (not drifted and not failed)
+    return ok, notes
+
+
 def load_policy(path: Path) -> dict[str, Any]:
     """Load and minimally validate org-policy.json."""
     with path.open("r", encoding="utf-8") as fh:
@@ -844,6 +1017,18 @@ def check_and_sync_repo(
             failed = True
             notes.append(f"ERROR GET codeowners/errors HTTP {st}: {co_resp}")
 
+    # 7. Check whether local .github/ISSUE_TEMPLATE/ masks org-wide templates
+    if not is_empty and repo_name != ".github":
+        it_st, it_resp = gh_api(f"/repos/{org}/{repo_name}/contents/.github/ISSUE_TEMPLATE")
+        if it_st == 200 and isinstance(it_resp, list):
+            local_names = {item.get("name") for item in it_resp if isinstance(item, dict)}
+            core_org_templates = {"config.yml", "adlc_agent_task.yml", "feature_discovery.yml", "bug_report.yml"}
+            missing_org = sorted(core_org_templates - local_names)
+            if missing_org:
+                notes.append(
+                    f"WARN local .github/ISSUE_TEMPLATE/ hides org templates (missing: {', '.join(missing_org)})"
+                )
+
     if failed:
         return False, notes
     if apply and not dry_run:
@@ -902,6 +1087,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Skip organization-level custom property schema sync.",
     )
+    parser.add_argument(
+        "--skip-projects",
+        action="store_true",
+        help="Skip organization-level GitHub Project V2 schema sync.",
+    )
     return parser.parse_args(argv)
 
 
@@ -935,6 +1125,20 @@ def main(argv: list[str] | None = None) -> int:
         for note in org_notes:
             print(f"  - {note}")
         if not org_ok:
+            overall_ok = False
+
+    if not args.repos and not args.skip_projects:
+        proj_ok, proj_notes = sync_org_projects(
+            org,
+            policy,
+            apply=apply_mode,
+            dry_run=bool(args.dry_run),
+        )
+        proj_label = "PASS" if proj_ok else ("DRIFT" if not apply_mode or args.dry_run else "FAIL")
+        print(f"[{proj_label}] {org} (org project_schema)")
+        for note in proj_notes:
+            print(f"  - {note}")
+        if not proj_ok:
             overall_ok = False
 
     for repo_name in target_names:
