@@ -111,9 +111,9 @@ jobs:
 
           # Smoke-test build_desired_rulesets across synthetic repo archetypes
           sample_cfgs = [
-              {"empty": True, "required_checks": [], "codeowners_gate": False, "push_hygiene": False},
-              {"empty": False, "required_checks": ["CI", "Customer & Outcome check"], "codeowners_gate": True, "require_code_owner_review": True, "push_hygiene": True},
-              {"empty": False, "required_checks": [], "codeowners_gate": False, "push_hygiene": False},
+              {"visibility": "private", "empty": True, "required_checks": [], "codeowners_gate": False, "push_hygiene": False},
+              {"visibility": "private", "empty": False, "required_checks": ["CI", "Customer & Outcome check"], "codeowners_gate": True, "require_code_owner_review": True, "push_hygiene": True},
+              {"visibility": "public", "empty": False, "required_checks": [], "codeowners_gate": False, "push_hygiene": False},
           ]
           assert sop.build_desired_rulesets(policy, sample_cfgs[0]) == {}
           rs_full = sop.build_desired_rulesets(policy, sample_cfgs[1])
