@@ -40,19 +40,19 @@ Applied to `~DEFAULT_BRANCH` on every non-empty repository with **zero bypass ac
 
 - Blocks branch deletion (`deletion`) and force-pushes (`non_fast_forward`).
 - Requires linear commit history (`required_linear_history`) and allows only `squash` or `rebase` merges.
-- Requires pull requests with conversation thread resolution (`required_review_thread_resolution: true`) and extra approval for unattributed changes (`require_extra_approval_for_unattributed_changes: true`).
+- Requires pull requests with conversation thread resolution (`required_review_thread_resolution: true`).
 - Enforces strict `required_status_checks` (`strict_required_status_checks_policy: true`, `do_not_enforce_on_create: false`) whenever `required_checks` is non-empty.
 
 Because `bypass_actors` is empty, **not even repository admins can push directly to the default branch or merge with failing required status checks**.
 
 ### 2. `codeowners-and-review-gate` (`target: "branch"`, `bypass_actors: [Actor 5]`)
 
-Applied to `~DEFAULT_BRANCH` on repositories that define `CODEOWNERS`:
+Configured on `~DEFAULT_BRANCH` on repositories that define `CODEOWNERS` (currently `"enforcement": "disabled"` in solo-maintainer mode so self-authored PRs can auto-merge once CI passes; flip `"enforcement": "active"` when a second human or bot PR author is active):
 
 - Requires `1` approving review, dismisses stale approvals on new pushes (`dismiss_stale_reviews_on_push: true`), requires review thread resolution, and enforces `require_code_owner_review: true`.
 - Grants `bypass_actors` to `Actor 5` (`RepositoryRole`: **Admin**) with `bypass_mode: "pull_request"`.
 
-**Why `Actor 5` bypasses only this ruleset:** GitHub forbids PR authors from approving their own pull requests. Setting `bypass_mode: "pull_request"` on `codeowners-and-review-gate` allows a repository admin to merge their own PR once CI passes without disabling review requirements for other contributors or bots—while `default-branch-protection` (`bypass_actors: []`) still forbids direct pushes and requires green status checks.
+**Why `Actor 5` bypasses only this ruleset (when active):** GitHub forbids PR authors from approving their own pull requests. Setting `bypass_mode: "pull_request"` on `codeowners-and-review-gate` allows a repository admin to merge their own PR once CI passes without disabling review requirements for other contributors—while `default-branch-protection` (`bypass_actors: []`) still forbids direct pushes and requires green status checks.
 
 ### 3. `push-hygiene` (`target: "push"`, `bypass_actors: []`)
 

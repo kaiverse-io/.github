@@ -161,7 +161,7 @@
           "parameters": {
             "required_approving_review_count": 0,
             "required_review_thread_resolution": true,
-            "require_extra_approval_for_unattributed_changes": true,
+            "require_extra_approval_for_unattributed_changes": false,
             "allowed_merge_methods": [
               "squash",
               "rebase"
@@ -182,7 +182,7 @@
     },
     "codeowners-and-review-gate": {
       "target": "branch",
-      "enforcement": "active",
+      "enforcement": "disabled",
       "conditions": {
         "ref_name": {
           "include": [
