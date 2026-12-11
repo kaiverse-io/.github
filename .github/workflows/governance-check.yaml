@@ -54,7 +54,7 @@ jobs:
               assert isinstance(parsed, dict), f"Expected YAML mapping in {path}"
               return parsed
 
-          # 1. Validate governance/org-policy.json
+          # 1. Validate project-agnostic governance/org-policy.json
           policy_path = pathlib.Path("governance/org-policy.json")
           policy = json.loads(policy_path.read_text(encoding="utf-8"))
 
@@ -67,9 +67,9 @@ jobs:
               "obsolete_rulesets",
               "project_schema",
               "rulesets",
-              "repos",
           ):
               assert key in policy, f"Missing top-level key: {key}"
+          assert "repos" not in policy, "org-policy.json must remain project-agnostic (omit 'repos')"
 
           proj_schema = policy["project_schema"]
           assert proj_schema.get("status_options") == ["Todo", "Ready", "In Progress", "In Review", "Done"], (
@@ -78,9 +78,6 @@ jobs:
           assert proj_schema.get("priority_options") == ["P0", "P1", "P2", "P3"], (
               "project_schema.priority_options must match P0..P3"
           )
-          assert isinstance(proj_schema.get("projects"), list) and all(
-              isinstance(p, int) and p > 0 for p in proj_schema["projects"]
-          ), "project_schema.projects must be positive integer Project V2 numbers"
 
           standard_labels = policy["standard_labels"]
           assert isinstance(standard_labels, dict) and standard_labels, "standard_labels must be non-empty object"
@@ -112,42 +109,17 @@ jobs:
                       f"Property {pname!r}: default_value must be 'true' or 'false'"
                   )
 
-          repos = policy["repos"]
-          assert len(repos) >= 13, f"Expected at least 13 repos, got {len(repos)}"
-
-          for name, cfg in repos.items():
-              assert cfg["visibility"] in ("public", "private"), f"{name}: invalid visibility"
-              assert isinstance(cfg["default_branch"], str) and cfg["default_branch"], f"{name}: missing default_branch"
-              assert isinstance(cfg["empty"], bool), f"{name}: empty must be bool"
-              assert isinstance(cfg["required_checks"], list), f"{name}: required_checks must be list"
-              for chk in cfg["required_checks"]:
-                  assert isinstance(chk, str) and chk, f"{name}: invalid check {chk!r}"
-              for bkey in ("codeowners_gate", "require_code_owner_review", "expect_codeowners", "push_hygiene"):
-                  assert isinstance(cfg[bkey], bool), f"{name}: {bkey} must be bool"
-
-              repo_props = cfg.get("properties")
-              assert isinstance(repo_props, dict), f"{name}: missing properties map"
-              for pk, pv in repo_props.items():
-                  assert pk in prop_schema, f"{name}: unknown property {pk!r} not in custom_properties_schema"
-                  ps = prop_schema[pk]
-                  if ps["value_type"] == "single_select":
-                      assert pv in ps["allowed_values"], f"{name}: property {pk}={pv!r} not in allowed_values"
-                  elif ps["value_type"] == "true_false":
-                      assert isinstance(pv, bool) or pv in ("true", "false"), f"{name}: property {pk}={pv!r} must be boolean"
-              for req_k, req_schema in prop_schema.items():
-                  if req_schema.get("required"):
-                      assert req_k in repo_props, f"{name}: missing required custom property {req_k!r}"
-
-              desired = sop.build_desired_rulesets(policy, cfg)
-              if cfg["empty"]:
-                  assert desired == {}, f"{name}: empty repo must not define rulesets"
-              else:
-                  assert "default-branch-protection" in desired, f"{name}: missing default-branch-protection"
-                  rule_types = [r["type"] for r in desired["default-branch-protection"]["rules"]]
-                  if cfg["required_checks"]:
-                      assert "required_status_checks" in rule_types
-                  else:
-                      assert "required_status_checks" not in rule_types
+          # Smoke-test build_desired_rulesets across synthetic repo archetypes
+          sample_cfgs = [
+              {"empty": True, "required_checks": [], "codeowners_gate": False, "push_hygiene": False},
+              {"empty": False, "required_checks": ["CI", "Customer & Outcome check"], "codeowners_gate": True, "require_code_owner_review": True, "push_hygiene": True},
+              {"empty": False, "required_checks": [], "codeowners_gate": False, "push_hygiene": False},
+          ]
+          assert sop.build_desired_rulesets(policy, sample_cfgs[0]) == {}
+          rs_full = sop.build_desired_rulesets(policy, sample_cfgs[1])
+          assert {"default-branch-protection", "codeowners-and-review-gate", "push-hygiene"} == set(rs_full.keys())
+          rs_min = sop.build_desired_rulesets(policy, sample_cfgs[2])
+          assert set(rs_min.keys()) == {"default-branch-protection"}
 
           # Verify push-hygiene file_path_restriction does NOT block .env.example
           push_rules = policy["rulesets"]["push-hygiene"]["rules"]
@@ -238,7 +210,7 @@ jobs:
                   assert pinned_re.match(ref), f"{spath}:{lineno}: action {ref!r} must be pinned to a 40-char commit SHA"
 
           print(
-              f"Validated {len(repos)} repos, {len(patterns)} push-hygiene patterns, "
+              f"Validated generic org-policy, {len(patterns)} push-hygiene patterns, "
               f"{len(standard_labels)} standard labels, {len(prop_schema)} custom properties, "
               f"and {len(yaml_targets)} YAML files."
           )

@@ -110,26 +110,30 @@ def sync_org_projects(
     apply: bool,
     dry_run: bool,
 ) -> tuple[bool, list[str]]:
-    """Audit (and optionally converge) GitHub Project V2 Status and Priority schemas."""
+    """Audit (and optionally converge) open GitHub Project V2 Status and Priority schemas."""
     schema = policy.get("project_schema") or {}
     proj_nums: list[int] = list(schema.get("projects") or [])
     want_status: list[str] = list(schema.get("status_options") or [])
     want_priority: list[str] = list(schema.get("priority_options") or [])
-    if not proj_nums or (not want_status and not want_priority):
+    if not want_status and not want_priority:
         return True, []
 
-    q_proj = """
-    query($org: String!, $num: Int!) {
+    q_list = """
+    query($org: String!) {
       organization(login: $org) {
-        projectV2(number: $num) {
-          id
-          title
-          fields(first: 50) {
-            nodes {
-              ... on ProjectV2SingleSelectField {
-                id
-                name
-                options { id name color description }
+        projectsV2(first: 50, query: "is:open") {
+          nodes {
+            id
+            number
+            title
+            closed
+            fields(first: 50) {
+              nodes {
+                ... on ProjectV2SingleSelectField {
+                  id
+                  name
+                  options { id name color description }
+                }
               }
             }
           }
@@ -165,27 +169,25 @@ def sync_org_projects(
         "P3": ("GRAY", "Long-term / Parked / Optional"),
     }
 
+    ok, data = gh_graphql(q_list, {"org": org})
+    if not ok:
+        msg = json.dumps(data) if not isinstance(data, str) else data
+        if "INSUFFICIENT_SCOPES" in msg or "Resource not accessible" in msg:
+            return True, ["WARN Projects V2 audit skipped (token lacks project scope)"]
+        return False, [f"ERROR Projects V2 GraphQL: {msg}"]
+
+    raw_nodes = (((data.get("organization") or {}).get("projectsV2") or {}).get("nodes") or [])
+    projects = [
+        p for p in raw_nodes
+        if isinstance(p, dict) and not p.get("closed", False) and (not proj_nums or p.get("number") in proj_nums)
+    ]
+
     drifted = False
     failed = False
     notes: list[str] = []
 
-    for num in proj_nums:
-        ok, data = gh_graphql(q_proj, {"org": org, "num": num})
-        if not ok:
-            msg = json.dumps(data) if not isinstance(data, str) else data
-            if "INSUFFICIENT_SCOPES" in msg or "Resource not accessible" in msg:
-                notes.append(f"WARN Project #{num} skipped (token lacks project scope)")
-                continue
-            failed = True
-            notes.append(f"ERROR Project #{num} GraphQL: {msg}")
-            continue
-
-        proj = ((data.get("organization") or {}).get("projectV2")) if isinstance(data, dict) else None
-        if not isinstance(proj, dict):
-            drifted = True
-            notes.append(f"DRIFT Project #{num} not found")
-            continue
-
+    for proj in sorted(projects, key=lambda x: int(x.get("number", 0))):
+        num = proj.get("number")
         fields_by_name = {
             f["name"]: f
             for f in ((proj.get("fields") or {}).get("nodes") or [])
@@ -256,9 +258,115 @@ def load_policy(path: Path) -> dict[str, Any]:
     """Load and minimally validate org-policy.json."""
     with path.open("r", encoding="utf-8") as fh:
         data = json.load(fh)
-    if not isinstance(data, dict) or "repos" not in data or "rulesets" not in data:
+    if not isinstance(data, dict) or "defaults" not in data or "rulesets" not in data:
         raise ValueError(f"Invalid policy structure in {path}")
     return data
+
+
+def load_overrides(path: Path | None) -> dict[str, dict[str, Any]]:
+    """Load optional per-repo override JSON ({'repos': {'name': {...}}} or {'name': {...}})."""
+    if path is None:
+        return {}
+    with path.open("r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError(f"Invalid overrides structure in {path}")
+    repos = data.get("repos") if isinstance(data.get("repos"), dict) else data
+    return {str(k): v for k, v in repos.items() if isinstance(v, dict)}
+
+
+def list_org_repos(org: str) -> list[dict[str, Any]]:
+    """Discover non-archived repositories in an organization via paginated REST API."""
+    repos: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        st, resp = gh_api(f"/orgs/{org}/repos?per_page=100&page={page}")
+        if st != 200 or not isinstance(resp, list):
+            raise GhApiError(st, f"GET /orgs/{org}/repos failed", resp)
+        repos.extend(item for item in resp if isinstance(item, dict) and not item.get("archived", False))
+        if len(resp) < 100:
+            break
+        page += 1
+    return sorted(repos, key=lambda r: str(r.get("name", "")))
+
+
+def discover_repo_cfg(
+    org: str,
+    repo_name: str,
+    repo_data: dict[str, Any],
+    policy: dict[str, Any],
+    override_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Infer project-agnostic repo governance config from GitHub metadata and optional overrides."""
+    defaults = policy["defaults"]
+    visibility = str(repo_data.get("visibility") or ("private" if repo_data.get("private") else "public"))
+    default_branch = str(repo_data.get("default_branch") or "main")
+    is_empty = int(repo_data.get("size") or 0) == 0
+
+    cfg: dict[str, Any] = {
+        "visibility": visibility,
+        "default_branch": default_branch,
+        "empty": is_empty,
+        "push_hygiene": (visibility == "private" and not is_empty),
+        "codeowners_gate": False,
+        "require_code_owner_review": False,
+        "expect_codeowners": False,
+        "required_checks": [],
+        "properties": {},
+    }
+
+    if not is_empty:
+        co_st, _ = gh_api(f"/repos/{org}/{repo_name}/codeowners/errors")
+        if co_st != 404:
+            cfg["codeowners_gate"] = True
+            cfg["require_code_owner_review"] = True
+            cfg["expect_codeowners"] = True
+
+        wf_st, wf_resp = gh_api(f"/repos/{org}/{repo_name}/contents/.github/workflows")
+        wf_names = (
+            {str(item.get("name")) for item in wf_resp if isinstance(item, dict)}
+            if wf_st == 200 and isinstance(wf_resp, list)
+            else set()
+        )
+        gov_wf = str(defaults.get("governance_workflow") or "governance-check.yaml")
+        gov_chk = str(defaults.get("governance_check") or "Governance policy check")
+        pg_wf = str(defaults.get("product_gate_workflow") or "product-gate.yaml")
+        pg_chk = str(defaults.get("product_gate_check") or "Customer & Outcome check")
+        def_ci = str(defaults.get("default_ci_check") or "CI")
+
+        checks: list[str] = []
+        if gov_wf in wf_names:
+            checks.append(gov_chk)
+        else:
+            has_ci = "ci.yaml" in wf_names or "ci.yml" in wf_names
+            if has_ci:
+                # Preserve existing non-product-gate CI check names (e.g. matrix jobs) when already configured.
+                live_ci: list[str] = []
+                rs_st, rs_list = gh_api(f"/repos/{org}/{repo_name}/rulesets")
+                if rs_st == 200 and isinstance(rs_list, list):
+                    dbp = next((r for r in rs_list if r.get("name") == "default-branch-protection"), None)
+                    if dbp and dbp.get("id"):
+                        dst, det = gh_api(f"/repos/{org}/{repo_name}/rulesets/{dbp['id']}")
+                        if dst == 200 and isinstance(det, dict):
+                            for rule in det.get("rules", []):
+                                if rule.get("type") == "required_status_checks":
+                                    live_ci = [
+                                        str(c.get("context"))
+                                        for c in (rule.get("parameters") or {}).get("required_status_checks") or []
+                                        if c.get("context") and c.get("context") != pg_chk
+                                    ]
+                checks.extend(live_ci if live_ci else [def_ci])
+            if pg_wf in wf_names:
+                checks.append(pg_chk)
+        cfg["required_checks"] = checks
+
+    if override_cfg:
+        for k, v in override_cfg.items():
+            if k == "properties" and isinstance(v, dict):
+                cfg["properties"] = {**cfg["properties"], **v}
+            else:
+                cfg[k] = v
+    return cfg
 
 
 def build_desired_rulesets(
@@ -1083,6 +1191,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"Path to org-policy.json (default: {DEFAULT_POLICY_PATH}).",
     )
     parser.add_argument(
+        "--overrides",
+        type=Path,
+        default=None,
+        help="Optional external JSON file with per-repo overrides (kept outside public .github).",
+    )
+    parser.add_argument(
         "--skip-org-properties",
         action="store_true",
         help="Skip organization-level custom property schema sync.",
@@ -1099,16 +1213,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     policy = load_policy(args.policy)
     org = policy["org"]
-    all_repos: dict[str, dict[str, Any]] = policy["repos"]
+    overrides = load_overrides(args.overrides)
+    static_repos: dict[str, dict[str, Any]] = policy.get("repos") or {}
 
     if args.repos:
-        unknown = [r for r in args.repos if r not in all_repos]
-        if unknown:
-            print(f"Error: unknown repo(s) not in {args.policy}: {', '.join(unknown)}", file=sys.stderr)
-            return 2
-        target_names = args.repos
+        target_pairs: list[tuple[str, dict[str, Any] | None]] = []
+        for repo_name in args.repos:
+            st, rdata = gh_api(f"/repos/{org}/{repo_name}")
+            if st != 200 or not isinstance(rdata, dict):
+                print(f"Error: GET /repos/{org}/{repo_name} returned HTTP {st}: {rdata}", file=sys.stderr)
+                return 2
+            target_pairs.append((repo_name, rdata))
+    elif static_repos:
+        target_pairs = [(name, None) for name in static_repos]
     else:
-        target_names = list(all_repos.keys())
+        target_pairs = [(str(r["name"]), r) for r in list_org_repos(org)]
 
     apply_mode = bool(args.apply)
     overall_ok = True
@@ -1141,11 +1260,18 @@ def main(argv: list[str] | None = None) -> int:
         if not proj_ok:
             overall_ok = False
 
-    for repo_name in target_names:
+    for repo_name, repo_data in target_pairs:
+        if repo_name in static_repos:
+            repo_cfg = dict(static_repos[repo_name])
+            if repo_name in overrides:
+                repo_cfg.update(overrides[repo_name])
+        else:
+            assert repo_data is not None
+            repo_cfg = discover_repo_cfg(org, repo_name, repo_data, policy, overrides.get(repo_name))
         ok, notes = check_and_sync_repo(
             org,
             repo_name,
-            all_repos[repo_name],
+            repo_cfg,
             policy,
             apply=apply_mode,
             dry_run=bool(args.dry_run),

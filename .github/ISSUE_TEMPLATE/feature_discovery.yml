@@ -8,7 +8,7 @@ body:
     attributes:
       label: Persona Served
       description: Which persona from OUTCOMES.md / docs/explanation/customers.md benefits?
-      placeholder: "e.g. Studio Owner, Enterprise Risk Analyst, Interactive Dev Agent"
+      placeholder: "e.g. CLI Operator, Library Maintainer, Interactive Dev Agent"
     validations:
       required: true
   - type: input
