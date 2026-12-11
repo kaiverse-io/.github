@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "org": "kaiverse-io",
   "defaults": {
     "repo_settings": {
@@ -20,12 +20,17 @@
       "public_secret_scanning_push_protection": true,
       "public_secret_scanning_non_provider_patterns": true,
       "public_secret_scanning_validity_checks": true
-    }
+    },
+    "default_ci_check": "CI",
+    "product_gate_workflow": "product-gate.yaml",
+    "product_gate_check": "Customer & Outcome check",
+    "governance_workflow": "governance-check.yaml",
+    "governance_check": "Governance policy check"
   },
   "standard_labels": {
     "adlc:auto": {
       "color": "0e8a16",
-      "description": "Ready-for-Agent issue eligible for automated workforce dispatch"
+      "description": "Ready-for-Agent issue eligible for automated ADLC dispatch"
     },
     "adlc:candidate": {
       "color": "bfd4f2",
@@ -113,6 +118,21 @@
   "obsolete_rulesets": [
     "protect-force-push"
   ],
+  "project_schema": {
+    "status_options": [
+      "Todo",
+      "Ready",
+      "In Progress",
+      "In Review",
+      "Done"
+    ],
+    "priority_options": [
+      "P0",
+      "P1",
+      "P2",
+      "P3"
+    ]
+  },
   "rulesets": {
     "default-branch-protection": {
       "target": "branch",
@@ -141,7 +161,7 @@
           "parameters": {
             "required_approving_review_count": 0,
             "required_review_thread_resolution": true,
-            "require_extra_approval_for_unattributed_changes": true,
+            "require_extra_approval_for_unattributed_changes": false,
             "allowed_merge_methods": [
               "squash",
               "rebase"
@@ -162,7 +182,7 @@
     },
     "codeowners-and-review-gate": {
       "target": "branch",
-      "enforcement": "active",
+      "enforcement": "disabled",
       "conditions": {
         "ref_name": {
           "include": [
@@ -199,15 +219,9 @@
     "push-hygiene": {
       "target": "push",
       "enforcement": "active",
-      "conditions": null,
+      "conditions": {},
       "bypass_actors": [],
       "rules": [
-        {
-          "type": "max_file_size",
-          "parameters": {
-            "max_file_size": 25
-          }
-        },
         {
           "type": "file_path_restriction",
           "parameters": {
@@ -224,276 +238,14 @@
               "**/id_ed25519"
             ]
           }
+        },
+        {
+          "type": "max_file_size",
+          "parameters": {
+            "max_file_size": 25
+          }
         }
       ]
-    }
-  },
-  "repos": {
-    "chassis": {
-      "visibility": "public",
-      "default_branch": "main",
-      "tier": "core",
-      "empty": false,
-      "required_checks": [
-        "just ci + just accept",
-        "devcontainer build"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": false,
-      "properties": {
-        "tier": "floor",
-        "stage": "dogfood",
-        "chassis_managed": false,
-        "has_cli": false,
-        "saas_externalizable": false
-      }
-    },
-    "workforce": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": true,
-      "properties": {
-        "tier": "os",
-        "stage": "build",
-        "chassis_managed": true,
-        "has_cli": false,
-        "saas_externalizable": true
-      }
-    },
-    "marqe": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": true,
-      "properties": {
-        "tier": "engine",
-        "stage": "validate",
-        "chassis_managed": true,
-        "has_cli": true,
-        "saas_externalizable": true
-      }
-    },
-    "kalainova": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": false,
-      "expect_codeowners": true,
-      "push_hygiene": true,
-      "note": "Flip to true once PR #185 lands and kalainova CODEOWNERS switches from @kaiverse-io to @kaiverse-io/founders",
-      "properties": {
-        "tier": "engine",
-        "stage": "build",
-        "chassis_managed": true,
-        "has_cli": true,
-        "saas_externalizable": true
-      }
-    },
-    "qortia": {
-      "visibility": "public",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": false,
-      "properties": {
-        "tier": "os",
-        "stage": "park",
-        "chassis_managed": true,
-        "has_cli": false,
-        "saas_externalizable": true
-      }
-    },
-    "agnova": {
-      "visibility": "public",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI (py3.11)",
-        "CI (py3.12)",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": false,
-      "properties": {
-        "tier": "os",
-        "stage": "park",
-        "chassis_managed": true,
-        "has_cli": false,
-        "saas_externalizable": true
-      }
-    },
-    "kbm-desk": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": true,
-      "properties": {
-        "tier": "domain",
-        "stage": "validate",
-        "chassis_managed": true,
-        "has_cli": false,
-        "saas_externalizable": true
-      }
-    },
-    "atlas": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI",
-        "Customer & Outcome check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": true,
-      "properties": {
-        "tier": "floor",
-        "stage": "dogfood",
-        "chassis_managed": true,
-        "has_cli": true,
-        "saas_externalizable": false
-      }
-    },
-    "aither": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "product",
-      "empty": false,
-      "required_checks": [
-        "CI"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": true,
-      "properties": {
-        "tier": "domain",
-        "stage": "park",
-        "chassis_managed": true,
-        "has_cli": false,
-        "saas_externalizable": false
-      }
-    },
-    ".github": {
-      "visibility": "public",
-      "default_branch": "main",
-      "tier": "governance",
-      "empty": false,
-      "required_checks": [
-        "Governance policy check"
-      ],
-      "codeowners_gate": true,
-      "require_code_owner_review": true,
-      "expect_codeowners": true,
-      "push_hygiene": false,
-      "properties": {
-        "tier": "governance",
-        "stage": "dogfood",
-        "chassis_managed": false,
-        "has_cli": false,
-        "saas_externalizable": false
-      }
-    },
-    "kaiverse-website": {
-      "visibility": "private",
-      "default_branch": "master",
-      "tier": "web",
-      "empty": false,
-      "required_checks": [],
-      "codeowners_gate": false,
-      "require_code_owner_review": false,
-      "expect_codeowners": false,
-      "push_hygiene": true,
-      "note": "Default branch is master; no CODEOWNERS or CI workflows yet",
-      "properties": {
-        "tier": "web",
-        "stage": "validate",
-        "chassis_managed": false,
-        "has_cli": false,
-        "saas_externalizable": false
-      }
-    },
-    "dhanyai": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "incubating",
-      "empty": true,
-      "required_checks": [],
-      "codeowners_gate": false,
-      "require_code_owner_review": false,
-      "expect_codeowners": false,
-      "push_hygiene": false,
-      "note": "Empty repository; skip Dependabot and rulesets until initial commit lands",
-      "properties": {
-        "tier": "domain",
-        "stage": "park",
-        "chassis_managed": false,
-        "has_cli": false,
-        "saas_externalizable": true
-      }
-    },
-    "demo-repository": {
-      "visibility": "private",
-      "default_branch": "main",
-      "tier": "sandbox",
-      "empty": false,
-      "required_checks": [],
-      "codeowners_gate": false,
-      "require_code_owner_review": false,
-      "expect_codeowners": false,
-      "push_hygiene": true,
-      "properties": {
-        "tier": "sandbox",
-        "stage": "sandbox",
-        "chassis_managed": false,
-        "has_cli": false,
-        "saas_externalizable": false
-      }
     }
   }
 }

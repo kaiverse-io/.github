@@ -8,7 +8,7 @@ body:
     attributes:
       label: Persona Served
       description: Which persona from OUTCOMES.md / docs/explanation/customers.md benefits?
-      placeholder: "e.g. Studio Owner, Enterprise Risk Analyst, Interactive Dev Agent"
+      placeholder: "e.g. CLI Operator, Library Maintainer, Interactive Dev Agent"
     validations:
       required: true
   - type: input
@@ -35,8 +35,20 @@ body:
   - type: textarea
     id: scope
     attributes:
-      label: Scope & Acceptance Criteria
-      description: Concrete deliverables and measurable pass/fail checks.
+      label: Scope
+      description: Concrete deliverables and bounded implementation scope.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: >-
+        Required by adlc-ready-gate if later marked adlc:auto: include at least
+        one Markdown checklist item ("- [ ] ...") with measurable pass/fail checks.
+      placeholder: |
+        - [ ] Behavior X satisfies condition Y
+        - [ ] Regression test or verification check passes
     validations:
       required: true
   - type: input

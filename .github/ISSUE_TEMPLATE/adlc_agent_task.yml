@@ -9,7 +9,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        > **Maintainer Dispatch Note:** New tasks start with `adlc:candidate` and are **not** auto-dispatched on creation. To dispatch to the autonomous workforce (`adlc-ready-gate`), verify all fields below, ensure zero open `blocked_by` issues or linked PRs, move the GitHub Project V2 status to `Ready`, and apply the `adlc:auto` label.
+        > **Maintainer Dispatch Note:** New tasks start with `adlc:candidate` and are **not** auto-dispatched on creation. To dispatch to an automated ADLC worker (`adlc-ready-gate`), verify all fields below, ensure zero open `blocked_by` issues or linked PRs, move the GitHub Project V2 status to `Ready`, and apply the `adlc:auto` label.
 
   - type: textarea
     id: goal
@@ -25,7 +25,7 @@ body:
     attributes:
       label: Persona & Outcome Link
       description: Which persona, KPI, guardrail, or assumption in OUTCOMES.md does this advance? (Or state internal-hygiene rationale.)
-      placeholder: "e.g. Studio Owner / North Star KPI (or Internal CI hygiene)"
+      placeholder: "e.g. CLI Operator / North Star KPI (or Internal CI hygiene)"
     validations:
       required: true
 

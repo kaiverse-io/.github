@@ -22,6 +22,6 @@ Organization-wide GitHub community health files, org profile, security policy, r
 - `.github/workflows/reusable-product-gate.yaml` — `workflow_call` reusable workflow implementing `Customer & Outcome check`.
 
 ## Governance-as-Code
-- `governance/org-policy.json` — Canonical declarative policy for all 13 `kaiverse-io` repositories (merge settings, Actions permissions, Dependabot/secret scanning, 3-ruleset architecture, required status checks, `standard_labels`, `custom_properties_schema`, and per-repo `properties`).
-- `scripts/sync_org_protection.py` — Pure stdlib Python 3 tool (`--check`, `--apply`, `--dry-run`, `--repo`, `--skip-org-properties`) to audit and converge repository protection, org/repo custom properties, and additive `standard_labels` via `gh api`.
-- `docs/org-governance.md` — Architecture reference, `adlc-gate` exclusion rationale, usage guide, and remaining `admin:org` UI checklist.
+- `governance/org-policy.json` — Project-agnostic declarative defaults for `kaiverse-io` repositories and Projects V2 (merge settings, Actions permissions, Dependabot/secret scanning, 3-ruleset templates, `standard_labels`, `custom_properties_schema`, and `project_schema`).
+- `scripts/sync_org_protection.py` — Pure stdlib Python 3 tool (`--check`, `--apply`, `--dry-run`, `--repo`, `--overrides`, `--skip-org-properties`, `--skip-projects`) that dynamically discovers org repositories and open Projects V2 via `gh api` and converges protection, labels, and schemas.
+- `docs/org-governance.md` — Architecture reference, `adlc-gate` exclusion rationale, usage guide, and org UI checklist.

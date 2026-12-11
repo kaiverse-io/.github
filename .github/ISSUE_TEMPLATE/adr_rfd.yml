@@ -33,10 +33,10 @@ body:
   - type: textarea
     id: cross_repo_impact
     attributes:
-      label: Cross-Repo Impact & Atlas RFD Link
-      description: List affected Kaiverse repositories and link the corresponding RFD in kaiverse-io/atlas/rfds/ (or local MADR ADR path).
+      label: Cross-Repo Impact & ADR/RFD Link
+      description: List affected repositories and link the corresponding local MADR ADR or cross-repo RFD path.
       placeholder: |
-        - Affected repos: `workforce`, `chassis`
-        - Atlas RFD: `kaiverse-io/atlas/rfds/0001-...`
+        - Affected repos: `repo-a`, `chassis`
+        - ADR / RFD: `docs/decisions/adrs/0001-...`
     validations:
       required: true
