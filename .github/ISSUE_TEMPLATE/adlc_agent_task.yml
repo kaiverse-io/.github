@@ -15,8 +15,8 @@ body:
     id: goal
     attributes:
       label: Goal
-      description: Clear, single-objective summary of what needs to be implemented or fixed.
-      placeholder: "Implement X so that Y behaves as Z."
+      description: The problem to solve or decision to make, without prescribing the solution.
+      placeholder: "Users cannot do Y when Z happens."
     validations:
       required: true
 
@@ -30,10 +30,41 @@ body:
       required: true
 
   - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: What was observed, where (file, run, commit) and when. Facts only, no conclusions.
+      placeholder: "- Run 123 on commit abc1234 failed at step X (2026-01-01)."
+    validations:
+      required: true
+
+  - type: textarea
+    id: assumptions
+    attributes:
+      label: Assumptions to Verify
+      description: Beliefs that would change the work if wrong, and how to test each one before coding.
+      placeholder: "- The failure is caused by X. Test: ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: options
+    attributes:
+      label: Options Considered
+      description: >-
+        At least two real options as a list, including no change where plausible, with
+        trade-offs. Label any preference as a preference.
+      placeholder: |
+        1. No change: ...
+        2. Option A: ...
+    validations:
+      required: true
+
+  - type: textarea
     id: scope
     attributes:
       label: Scope & Target Files
-      description: Bounded file paths, modules, or symbols the agent should modify.
+      description: Boundaries for the work, and likely starting points. Research may show that other files matter.
       placeholder: |
         - `src/...`
         - `tests/...`
