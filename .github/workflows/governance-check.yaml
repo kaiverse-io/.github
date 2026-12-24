@@ -121,6 +121,13 @@ jobs:
           rs_min = sop.build_desired_rulesets(policy, sample_cfgs[2])
           assert set(rs_min.keys()) == {"default-branch-protection"}
 
+          # Only release-please repos may let Actions create pull requests
+          perm = "can_approve_pull_request_reviews"
+          assert sop.build_desired_actions_permissions(policy, sample_cfgs[1])[perm] is False
+          rp_perms = sop.build_desired_actions_permissions(policy, {**sample_cfgs[1], "release_please": True})
+          assert rp_perms == {"default_workflow_permissions": "read", perm: True}
+          assert policy["defaults"]["actions_permissions"][perm] is False, "defaults must not be mutated"
+
           # Verify push-hygiene file_path_restriction does NOT block .env.example
           push_rules = policy["rulesets"]["push-hygiene"]["rules"]
           fpr = next(r for r in push_rules if r["type"] == "file_path_restriction")

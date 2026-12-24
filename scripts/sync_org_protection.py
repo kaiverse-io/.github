@@ -30,6 +30,9 @@ class GhApiError(RuntimeError):
         self.body = body
 
 
+RELEASE_PLEASE_WORKFLOWS = {"release-please.yaml", "release-please.yml"}
+
+
 def gh_api(
     endpoint: str,
     *,
@@ -290,6 +293,20 @@ def list_org_repos(org: str) -> list[dict[str, Any]]:
     return sorted(repos, key=lambda r: str(r.get("name", "")))
 
 
+def build_desired_actions_permissions(
+    policy: dict[str, Any], repo_cfg: dict[str, Any]
+) -> dict[str, Any]:
+    """Return the Actions token policy for one repo.
+
+    GitHub has a single switch for "create and approve pull requests", and release-please
+    cannot open its release PR without it, so only repos with that workflow get it.
+    """
+    desired = dict(policy["defaults"]["actions_permissions"])
+    if repo_cfg.get("release_please", False):
+        desired["can_approve_pull_request_reviews"] = True
+    return desired
+
+
 def discover_repo_cfg(
     org: str,
     repo_name: str,
@@ -312,6 +329,7 @@ def discover_repo_cfg(
         "require_code_owner_review": False,
         "expect_codeowners": False,
         "required_checks": [],
+        "release_please": False,
         "properties": {},
     }
 
@@ -328,6 +346,7 @@ def discover_repo_cfg(
             if wf_st == 200 and isinstance(wf_resp, list)
             else set()
         )
+        cfg["release_please"] = bool(RELEASE_PLEASE_WORKFLOWS & wf_names)
         gov_wf = str(defaults.get("governance_workflow") or "governance-check.yaml")
         gov_chk = str(defaults.get("governance_check") or "Governance policy check")
         pg_wf = str(defaults.get("product_gate_workflow") or "product-gate.yaml")
@@ -890,7 +909,7 @@ def check_and_sync_repo(
                 notes.append(f"DRIFT security_and_analysis ({', '.join(sec_diffs)})")
 
     # 3. GitHub Actions default workflow permissions
-    desired_actions = dict(defaults["actions_permissions"])
+    desired_actions = build_desired_actions_permissions(policy, repo_cfg)
     st, act_data = gh_api(f"/repos/{org}/{repo_name}/actions/permissions/workflow")
     if st == 200 and isinstance(act_data, dict):
         act_diffs = {
