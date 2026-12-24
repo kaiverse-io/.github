@@ -82,7 +82,7 @@ By contrast, `product-gate.yaml` (`Customer & Outcome check`, also available via
 
 ### Issue Templates & `adlc-ready-gate` Alignment
 
-`kaiverse-io/.github/.github/ISSUE_TEMPLATE/` defines the organization defaults (`feature_discovery.yml`, `adlc_agent_task.yml`, `bug_report.yml`, `adr_rfd.yml`, `config.yml`). Both `feature_discovery.yml` and `bug_report.yml` include a dedicated `Acceptance Criteria` field (`- [ ] ...`) so issues created via forms can be promoted directly to `adlc:auto`. Repositories must **not** add an isolated `.github/ISSUE_TEMPLATE/` directory unless they also mirror the core org templates and `config.yml` (otherwise GitHub hides org templates).
+`kaiverse-io/.github/.github/ISSUE_TEMPLATE/` defines the organization defaults (`feature_discovery.yml`, `adlc_agent_task.yml`, `bug_report.yml`, `adr_rfd.yml`, `config.yml`). Both `feature_discovery.yml` and `bug_report.yml` include a dedicated `Acceptance Criteria` field (`- [ ] ...`) which the Ready gate requires. The gate also requires `Evidence`, `Assumptions to Verify` and `Options Considered`: `adlc_agent_task.yml` collects them, and issues from the other forms need them added before `adlc:auto`. Repositories must **not** add an isolated `.github/ISSUE_TEMPLATE/` directory unless they also mirror the core org templates and `config.yml` (otherwise GitHub hides org templates).
 
 ### Project V2 Schema & Milestones
 
